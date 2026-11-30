@@ -280,6 +280,19 @@ pub fn use_steps() -> RwSignal<Steps> {
         .0
 }
 
+/// 休憩タイマー（adr/ux/rest-timer-in-the-card-head.md）。`anchor` は全日の記録から
+/// 選んだ 1 件、`now` は 1 秒ごとの描き直しのきっかけ。表示は毎回 `now − at` で出すので、
+/// 裏で tick が止まってもずれない。時計は `App` の 1 本だけ。
+#[derive(Clone, Copy)]
+pub struct RestCtx {
+    pub anchor: Memo<Option<crate::core::RestAnchor>>,
+    pub now: RwSignal<i64>,
+}
+
+pub fn use_rest() -> RestCtx {
+    use_context::<RestCtx>().expect("RestCtx が provide されていない")
+}
+
 /// 欄にフォーカスが入ったとき。値があれば薄字（placeholder）に移して欄を空にする。
 /// そのまま打てば置き換わり、何も打たずに離れれば [`ghost_out`] で戻す。
 ///
@@ -1031,6 +1044,14 @@ pub fn App() -> impl IntoView {
         side: storage::stepper_side(),
     })));
     provide_context(WeightLinesCtx(RwSignal::new(storage::weight_lines())));
+    // ★ 休憩タイマーの時計は 1 本だけ（`RestCtx` の doc）。ハンドルは保持しない —
+    //   App は閉じないので止める場面が無く、`Result` は捨てても困らない
+    let rest_now = RwSignal::new(now_ms());
+    provide_context(RestCtx {
+        anchor: Memo::new(move |_| crate::core::rest_anchor(&db.read())),
+        now: rest_now,
+    });
+    let _ = set_interval_with_handle(move || rest_now.set(now_ms()), Duration::from_secs(1));
     // ★ 起動時に 1 回だけ評価する（上の HistoryCtx と同じ位置・同じ理由）。既読を
     //   まだ記録していなければここで基準値を書く（`whatsnew::bootstrap` の doc を参照）。
     //   言語切替クロージャの外なので、切り替えるたびに再実行されることはない
@@ -1070,6 +1091,8 @@ pub fn App() -> impl IntoView {
             storage::flush();
         } else {
             dates.resync();
+            // ★ 次の tick（最大 1 秒後）を待たず、復帰した瞬間に表示を合わせる
+            rest_now.set(now_ms());
             // ★ 保存が失敗していたら伝える。黙っていると、書けていないのに動き続けて
             //   数週間分の入力を失ってから気づくことになる
             if storage::save_failed() {

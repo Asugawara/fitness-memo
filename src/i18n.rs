@@ -822,6 +822,8 @@ pub struct Day {
     /// 前回までの記録が 1 件も無い
     pub no_last_log: &'static str,
     pub copy_last: &'static str,
+    /// 休憩タイマーの見出し語（「休憩 1:23」）
+    pub rest: &'static str,
     /// 履歴ブロックの `aria-label`。**表記が日付になると
     /// 「これは過去の記録だ」という語が画面から消える**ので、ここで補う
     pub past_records: &'static str,
@@ -892,6 +894,7 @@ const JA_DAY: Day = Day {
     deleted_exercise: "(削除された種目)",
     no_last_log: "記録なし",
     copy_last: "前回をコピー",
+    rest: "休憩",
     past_records: "前回までの記録",
     weight: "重量",
     reps: "回数",
@@ -945,6 +948,7 @@ const EN_DAY: Day = Day {
     deleted_exercise: "(deleted exercise)",
     no_last_log: "No records",
     copy_last: "Copy last time",
+    rest: "Rest",
     past_records: "Past records",
     weight: "Weight",
     reps: "Reps",
@@ -1167,6 +1171,8 @@ const JA_MANUAL: Manual = Manual {
                 "セットメモは今日その行に書いた内容が優先。空の行にだけ前回のメモが入ります。",
                 "体重とその日の体調メモは持ち込みません。",
                 "コピーで入ったセットには時刻が付きません。重量か回数を打ち直した行にだけ、その時刻が入ります。",
+                "時刻が入ったセットがあると、その種目のカードの見出しに「休憩 m:ss」が出ます。打ち直しでは戻らず、次の行の回数を打つと0:00から数え直します。",
+                "インターバル秒に達すると✓が付き、10分経つと消えます。画面を消しても、点け直せば正しい秒数になります（ロック画面には出ません）。",
                 "直すときは欄をタップすると空になるので、そのまま打てます。何も打たずに離れれば元に戻ります。欄の上に出る − / ＋ の幅と位置（左端・右端・欄の上・キーボードの上）は設定タブの『± ボタン』で、種目ごとには種目の編集で変えられます。",
             ],
             fig_alt: "空のカードと「前回をコピー」",
@@ -1387,6 +1393,8 @@ const EN_MANUAL: Manual = Manual {
                 "A set's note keeps what you typed today; the previous note fills only empty rows.",
                 "Body weight and the day's condition note are never copied.",
                 "Copied sets carry no time. Only a row whose weight or reps you retype gets the time you typed it.",
+                "When a set has a time, its exercise card shows \"Rest m:ss\" in the heading. Retyping does not reset it; typing reps on the next row starts it again at 0:00.",
+                "It shows ✓ once the interval is reached and disappears after 10 minutes. Switching the screen off and back on shows the right time (it does not appear on the lock screen).",
                 "To fix a value, tap the field: it clears, so you can type straight over it. Leave it without typing and the value comes back. The − / + steps and their position (left edge, right edge or above the field) are set under Settings › ± buttons, and per exercise under Exercises › Edit.",
             ],
             fig_alt: "An empty card with Copy last time",
@@ -2062,6 +2070,25 @@ impl Lang {
         match self {
             Lang::Ja => format!("{n} 件のドロップ"),
             Lang::En => format!("{n} {}", plural(n, "drop set", "drop sets")),
+        }
+    }
+
+    /// 休憩タイマーの読み上げ（`aria-label`）。`ready` なら目標到達を足す。
+    pub fn rest_since(self, secs: u32, ready: bool) -> String {
+        let (m, s) = (secs / 60, secs % 60);
+        match self {
+            Lang::Ja => format!(
+                "前のセットから{m}分{s}秒{}",
+                if ready {
+                    "（インターバル経過）"
+                } else {
+                    ""
+                }
+            ),
+            Lang::En => format!(
+                "{m} min {s} s since last set{}",
+                if ready { " (interval reached)" } else { "" }
+            ),
         }
     }
 

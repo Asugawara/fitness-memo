@@ -519,6 +519,58 @@ pub fn fmt_pace(sec: u32) -> String {
     format!("{}:{:02}", sec / 60, sec % 60)
 }
 
+// ── 休憩タイマー（adr/ux/rest-timer-in-the-card-head.md）──────────────────────
+
+/// 休憩タイマーの起点。全日の記録から `SetEntry::at` を持つセットを 1 件だけ選んだもの。
+#[derive(Clone, PartialEq, Debug)]
+pub struct RestAnchor {
+    pub at: i64,
+    /// 起点のセットが入っている日の日付キー
+    pub date: String,
+    pub exercise: ExerciseId,
+}
+
+/// 全日の記録のうち `SetEntry::at` を持つセットから、最も新しい 1 件だけを選ぶ。
+/// 残りのセットの時刻は数えない。同じ `at` が並ぶときは先に見つけた側（古い日・先の種目）。
+pub fn rest_anchor(db: &Db) -> Option<RestAnchor> {
+    let mut best: Option<RestAnchor> = None;
+    for (date, session) in &db.sessions {
+        for log in &session.logs {
+            for at in log.sets.iter().filter_map(|s| s.at) {
+                if best.as_ref().is_none_or(|b| at > b.at) {
+                    best = Some(RestAnchor {
+                        at,
+                        date: date.clone(),
+                        exercise: log.exercise_id,
+                    });
+                }
+            }
+        }
+    }
+    best
+}
+
+/// この秒数を超えたら休憩タイマーを消す（9:59 が最後の表示）。
+pub const REST_HIDE_SECS: u32 = 600;
+
+/// `now - at` が 0 以上 600 秒未満のときだけ経過秒（切り捨て）。未来の時刻と 600 秒以上は None。
+pub fn rest_secs(at: i64, now_ms: i64) -> Option<u32> {
+    let diff = now_ms - at;
+    (0..i64::from(REST_HIDE_SECS) * 1000)
+        .contains(&diff)
+        .then_some((diff / 1000) as u32)
+}
+
+/// 秒 → `m:ss`（休憩タイマーの表示用）。
+pub fn fmt_rest(secs: u32) -> String {
+    format!("{}:{:02}", secs / 60, secs % 60)
+}
+
+/// 経過秒がインターバル秒に達したか。インターバル未設定（`None`）は達しない。
+pub fn rest_ready(secs: u32, interval_sec: Option<u32>) -> bool {
+    interval_sec.is_some_and(|i| secs >= i)
+}
+
 // ── メモ（adr/data-model/notes-on-logs-and-sets.md）──────────────────────────
 
 /// 重量と回数だけを見たセット列の一致。**メモを無視する。**
@@ -5035,6 +5087,87 @@ mod tests {
     /// 決定的な採番器。`migrate` に渡す。
     fn ids() -> IdGen {
         IdGen::from_seed(1)
+    }
+
+    /// 休憩タイマーのテスト用。`at` を持つセット 1 本のログ。
+    fn timed_log(exercise_id: u64, at: Option<i64>) -> ExerciseLog {
+        ExerciseLog {
+            exercise_id: e(exercise_id),
+            sets: vec![SetEntry {
+                weight: 60.0,
+                reps: 8,
+                at,
+                ..Default::default()
+            }],
+            label: None,
+            at: None,
+            note: String::new(),
+        }
+    }
+
+    #[test]
+    fn rest_anchor_picks_only_the_newest_timed_set_across_days() {
+        let mut db = Db::default();
+        db.sessions.insert(
+            "2026-11-29".into(),
+            Session {
+                logs: vec![timed_log(10, Some(1_000)), timed_log(11, Some(5_000))],
+                ..Default::default()
+            },
+        );
+        db.sessions.insert(
+            "2026-11-30".into(),
+            Session {
+                logs: vec![timed_log(20, Some(3_000)), timed_log(21, Some(7_000))],
+                ..Default::default()
+            },
+        );
+        // 最新は 11/30 の種目 21（7_000）。他の 3 件は使わない
+        assert_eq!(
+            rest_anchor(&db),
+            Some(RestAnchor {
+                at: 7_000,
+                date: "2026-11-30".into(),
+                exercise: e(21),
+            })
+        );
+    }
+
+    #[test]
+    fn rest_anchor_is_none_without_any_timed_set_or_any_session() {
+        assert_eq!(rest_anchor(&Db::default()), None);
+        let mut db = Db::default();
+        db.sessions.insert(
+            "2026-11-30".into(),
+            Session {
+                logs: vec![timed_log(10, None)],
+                ..Default::default()
+            },
+        );
+        assert_eq!(rest_anchor(&db), None);
+    }
+
+    #[test]
+    fn rest_secs_is_floored_and_bounded_to_under_600_seconds() {
+        assert_eq!(rest_secs(1_000, 1_000), Some(0));
+        assert_eq!(rest_secs(0, 599_999), Some(599));
+        assert_eq!(rest_secs(0, 600_000), None);
+        assert_eq!(rest_secs(1_000, 999), None);
+    }
+
+    #[test]
+    fn fmt_rest_is_m_colon_ss() {
+        assert_eq!(fmt_rest(0), "0:00");
+        assert_eq!(fmt_rest(83), "1:23");
+        assert_eq!(fmt_rest(599), "9:59");
+    }
+
+    #[test]
+    fn rest_ready_needs_an_interval_and_reaching_it() {
+        assert!(!rest_ready(0, None));
+        assert!(!rest_ready(89, Some(90)));
+        assert!(rest_ready(90, Some(90)));
+        assert!(rest_ready(0, Some(0)));
     }
 
     // 胸(1): ベンチプレス(10) / プッシュアップ(11)

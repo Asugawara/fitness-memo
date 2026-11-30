@@ -1802,6 +1802,34 @@ pub struct ReleaseNote {
 /// - **既存 id 1〜5 は基準より前のものなので触らない**（文言もフィールド割当も）
 pub const RELEASES: &[ReleaseNote] = &[
     ReleaseNote {
+        id: 8,
+        date: "2026-12-01",
+        items: &[
+            ReleaseItem {
+                ja: "最後にセットを打った種目のカード見出しに「休憩 m:ss」が出るようになりました。種目のインターバルに達すると ✓ が付きます。",
+                en: "The card for the exercise you last logged a set on now shows \"Rest m:ss\" in its heading, with a ✓ once that exercise's interval is reached.",
+                fig: Some(ReleaseFig {
+                    id: "rest-timer",
+                    alt_ja: "見出しの休憩タイマー",
+                    alt_en: "Rest timer in a card heading",
+                    size_ja: (710, 64),
+                    size_en: (710, 64),
+                }),
+            },
+            ReleaseItem {
+                ja: "数字の欄をタップすると − / ＋ が出て、決めた幅で増減できるようになりました。幅と位置（左端・欄の上・右端・キーボードの上）は設定タブ → ± ボタン で変えられます。",
+                en: "Tapping a number field now shows − / + buttons that change it by steps you choose. Set the steps and their position (left edge, above the field, right edge or above the keys) under Settings › ± buttons.",
+                fig: Some(ReleaseFig {
+                    id: "stepper",
+                    alt_ja: "欄の上に出る − / ＋",
+                    alt_en: "− / + above a field",
+                    size_ja: (710, 226),
+                    size_en: (710, 226),
+                }),
+            },
+        ],
+    },
+    ReleaseNote {
         id: 7,
         date: "2026-10-27",
         items: &[ReleaseItem {

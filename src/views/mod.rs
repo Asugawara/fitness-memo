@@ -280,6 +280,19 @@ pub fn use_steps() -> RwSignal<Steps> {
         .0
 }
 
+/// 休憩タイマー（adr/ux/rest-timer-in-the-card-head.md）。`anchor` は全日の記録から
+/// 選んだ 1 件、`now` は 1 秒ごとの描き直しのきっかけ。表示は毎回 `now − at` で出すので、
+/// 裏で tick が止まってもずれない。時計は `App` の 1 本だけ。
+#[derive(Clone, Copy)]
+pub struct RestCtx {
+    pub anchor: Memo<Option<crate::core::RestAnchor>>,
+    pub now: RwSignal<i64>,
+}
+
+pub fn use_rest() -> RestCtx {
+    use_context::<RestCtx>().expect("RestCtx が provide されていない")
+}
+
 /// 欄にフォーカスが入ったとき。値があれば薄字（placeholder）に移して欄を空にする。
 /// そのまま打てば置き換わり、何も打たずに離れれば [`ghost_out`] で戻す。
 ///
@@ -306,6 +319,15 @@ pub fn ghost_in(ev: &web_sys::Event) {
 /// ★ `Above` は今の箱（欄の真上の 1 段）なので何もしない。既定の画面は 1px も動かない。
 pub fn reveal_edge_stepper(ev: &web_sys::Event, side: crate::core::StepperSide) {
     if side == crate::core::StepperSide::Above {
+        return;
+    }
+    if side == crate::core::StepperSide::Keyboard {
+        if let Some(field) = ev
+            .target()
+            .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+        {
+            keep_field_above_kb_bar(&field);
+        }
         return;
     }
     let Some(input) = ev
@@ -412,6 +434,81 @@ pub fn kb_blur(kb: KbCtx) {
     match set_timeout_with_handle(move || open.set(false), Duration::from_millis(150)) {
         Ok(handle) => KB_TIMER.set(Some(handle)),
         Err(_) => open.set(false),
+    }
+}
+
+/// キーボードの上の箱（`StepperSide::Keyboard`）の下端を、キーボードの高さに合わせる。
+///
+/// visual viewport の `resize` / `scroll` で `core::kb_inset` を計算し、`--kb-inset` に書く
+/// （CSS の `.stepper-kb { bottom: var(--kb-inset) }`）。`App` から 1 回だけ呼ぶ。
+///
+/// ★ `visual_viewport()` が無い環境では何もしない（箱は画面の下端に付くだけ）。
+/// ★ リスナーは `App` が生きている間ずっと要るので `Closure::forget` で手放さない
+///   （`App` は 1 回しか作られず、外すタイミングが無い）。
+pub fn watch_kb_inset() {
+    let Some(vv) = window().visual_viewport() else {
+        return;
+    };
+    apply_kb_inset(&vv);
+    let on_change = {
+        let vv = vv.clone();
+        wasm_bindgen::closure::Closure::<dyn FnMut(web_sys::Event)>::new(move |_| {
+            apply_kb_inset(&vv);
+            if let Some(field) = document().active_element() {
+                keep_field_above_kb_bar(&field);
+            }
+        })
+    };
+    let on_scroll = {
+        let vv = vv.clone();
+        wasm_bindgen::closure::Closure::<dyn FnMut(web_sys::Event)>::new(move |_| {
+            apply_kb_inset(&vv);
+        })
+    };
+    let _ = vv.add_event_listener_with_callback("resize", on_change.as_ref().unchecked_ref());
+    let _ = vv.add_event_listener_with_callback("scroll", on_scroll.as_ref().unchecked_ref());
+    on_change.forget();
+    on_scroll.forget();
+}
+
+/// `--kb-inset` を今の visual viewport から書く。
+fn apply_kb_inset(vv: &web_sys::VisualViewport) {
+    let inner = window()
+        .inner_height()
+        .ok()
+        .and_then(|v| v.as_f64())
+        .unwrap_or(0.0);
+    let inset = crate::core::kb_inset(inner, vv.height(), vv.offset_top());
+    if let Some(root) = document()
+        .document_element()
+        .and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok())
+    {
+        let _ = root
+            .style()
+            .set_property("--kb-inset", &format!("{inset}px"));
+    }
+}
+
+/// 欄が、同じ `.num-wrap` の中のキーボード上の箱（`.stepper-kb`）に覆われていれば、
+/// 差だけ下へスクロールして欄を箱の上に出す（8px の余白つき）。
+///
+/// `field` が入力欄でなければ何もしない。箱が無い（キーボード上の設定でない）場合も何もしない。
+/// 呼び出し元は欄の `focusin`（[`reveal_edge_stepper`]）と visual viewport の `resize`。
+/// 後者は iOS がキーボードを開き切ってから `resize` を送るため、そこでも判定し直す。
+pub fn keep_field_above_kb_bar(field: &web_sys::Element) {
+    if !field.is_instance_of::<web_sys::HtmlInputElement>() {
+        return;
+    }
+    let Ok(Some(wrap)) = field.closest(".num-wrap") else {
+        return;
+    };
+    let Ok(Some(bar)) = wrap.query_selector(".stepper-kb") else {
+        return;
+    };
+    let field_bottom = field.get_bounding_client_rect().bottom();
+    let bar_top = bar.get_bounding_client_rect().top();
+    if field_bottom > bar_top {
+        window().scroll_by_with_x_and_y(0.0, field_bottom - bar_top + 8.0);
     }
 }
 
@@ -929,6 +1026,8 @@ pub fn App() -> impl IntoView {
 
     let kb = KbCtx(RwSignal::new(false));
     provide_context(kb);
+    // ★ キーボードの上の箱の高さ（`--kb-inset`）。`visual_viewport` が無ければ何もしない
+    watch_kb_inset();
 
     // ★ 設定タブの外に置く（タブ往復で閉じない / トップへ戻らないため）。
     //   理由は OpenGroupCtx と SettingsPage を参照
@@ -945,6 +1044,14 @@ pub fn App() -> impl IntoView {
         side: storage::stepper_side(),
     })));
     provide_context(WeightLinesCtx(RwSignal::new(storage::weight_lines())));
+    // ★ 休憩タイマーの時計は 1 本だけ（`RestCtx` の doc）。ハンドルは保持しない —
+    //   App は閉じないので止める場面が無く、`Result` は捨てても困らない
+    let rest_now = RwSignal::new(now_ms());
+    provide_context(RestCtx {
+        anchor: Memo::new(move |_| crate::core::rest_anchor(&db.read())),
+        now: rest_now,
+    });
+    let _ = set_interval_with_handle(move || rest_now.set(now_ms()), Duration::from_secs(1));
     // ★ 起動時に 1 回だけ評価する（上の HistoryCtx と同じ位置・同じ理由）。既読を
     //   まだ記録していなければここで基準値を書く（`whatsnew::bootstrap` の doc を参照）。
     //   言語切替クロージャの外なので、切り替えるたびに再実行されることはない
@@ -984,6 +1091,8 @@ pub fn App() -> impl IntoView {
             storage::flush();
         } else {
             dates.resync();
+            // ★ 次の tick（最大 1 秒後）を待たず、復帰した瞬間に表示を合わせる
+            rest_now.set(now_ms());
             // ★ 保存が失敗していたら伝える。黙っていると、書けていないのに動き続けて
             //   数週間分の入力を失ってから気づくことになる
             if storage::save_failed() {

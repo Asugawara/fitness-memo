@@ -611,6 +611,25 @@ h3 {
   color: var(--muted);
 }
 
+/* 休憩タイマー（adr/ux/rest-timer-in-the-card-head.md）。
+   ★ 高さを h3 の行（24px）に固定する。12px のラベルと 18px の数字を同じ行に
+     並べるとベースライン合わせで行ボックスが 26px に伸び、数字が出た瞬間に
+     見出しが 2px 動く。flex にして height で止める（はみ出しは 1px 程度で見えない） */
+.rest-timer {
+  flex: none;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  height: 24px;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 24px;
+  color: var(--muted);
+}
+.rest-timer b { font-size: 18px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+.rest-timer[data-ready="true"], .rest-timer[data-ready="true"] b { color: var(--accent); }
+.kb-open .rest-timer { visibility: hidden; }
+
 /* ── 種目ごとのラベル（adr/ux/label-chips-switch-the-history-and-the-copy.md）──
    チップ行は `.card-head` の直後・`.last-rows` の直前。定義が 0 本の種目では
    Rust 側がブロックごと描かないので、既存カードの幾何は 1px も動かない。
@@ -1048,6 +1067,27 @@ h3 {
 .stepper.stepper-right { left: auto; right: 0; }
 .stepper.stepper-left { left: 0; }
 .drop-row .stepper.stepper-left { left: -44px; } /* 段の字下げ 44px を戻し、メイン行の左端に揃える */
+
+/* キーボードの上（adr/ux/stepper-above-the-keyboard.md）。画面幅いっぱいの 2 段（上 ＋ / 下 −）。
+   `.stepper.stepper-reps` の left / transform は、後に書いたこの節が打ち消す */
+.stepper.stepper-kb {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: var(--kb-inset, 0px);
+  width: auto;
+  transform: none;
+  z-index: 3;
+  border-radius: 0;
+  border-width: 1px 0 0;
+  padding: 4px max(4px, env(safe-area-inset-right)) 4px max(4px, env(safe-area-inset-left));
+  display: none;
+  grid-template-rows: 44px 44px;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+}
+.num-wrap:focus-within .stepper.stepper-kb { display: grid; }
+.stepper-kb .step-btn { min-width: 44px; }
 
 .num-wrap:focus-within .stepper {
   display: flex;

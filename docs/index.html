@@ -148,8 +148,8 @@
 
 
 <script type="module">
-import init, * as bindings from '/fitness-memo/fitness-memo-d88368c39185a536.js';
-const wasm = await init({ module_or_path: '/fitness-memo/fitness-memo-d88368c39185a536_bg.wasm' });
+import init, * as bindings from '/fitness-memo/fitness-memo-db0ca7bb969c45a5.js';
+const wasm = await init({ module_or_path: '/fitness-memo/fitness-memo-db0ca7bb969c45a5_bg.wasm' });
 
 
 window.wasmBindings = bindings;
@@ -158,7 +158,7 @@ window.wasmBindings = bindings;
 dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
 
 </script>
-<link rel="modulepreload" href="/fitness-memo/fitness-memo-d88368c39185a536.js" crossorigin="anonymous" integrity="sha384-/ut8n+9Nej7P9qz6EYNhjhaM6ioYI1EVz+2Mk7HLrOgjM1hEwetsagmc+seOeMR3"><link rel="preload" href="/fitness-memo/fitness-memo-d88368c39185a536_bg.wasm" crossorigin="anonymous" integrity="sha384-Su/1yzBcSbLE1FnNFOIvTwn8MmGSSaS+aVaxLb1pGEnw+Z0X0FYs3UyObd820ur3" as="fetch" type="application/wasm"></head>
+<link rel="modulepreload" href="/fitness-memo/fitness-memo-db0ca7bb969c45a5.js" crossorigin="anonymous" integrity="sha384-/ut8n+9Nej7P9qz6EYNhjhaM6ioYI1EVz+2Mk7HLrOgjM1hEwetsagmc+seOeMR3"><link rel="preload" href="/fitness-memo/fitness-memo-db0ca7bb969c45a5_bg.wasm" crossorigin="anonymous" integrity="sha384-odazzfIENPrwaEyfwD+65B+J5uiPmsOvMECHMI5rvajF6nmFeim/zne/KLA++0yy" as="fetch" type="application/wasm"></head>
 <body>
 <!-- CSR なので配信される HTML の body にはテキストが 1 文字も無い。Googlebot は JS を
      実行するので通常は問題にならないが、**JS を実行しないクローラ（LLM 系の多くを含む）

@@ -324,10 +324,14 @@ const FIGS = [
  * 全枚数撮影の絵が食い違いうる）。
  *
  * 既存 id 1〜4 は図の基準（`adr/ux/whats-new-notes-are-user-facing-features-with-figures.md`）
- * より前なので図を付けない。id 5（体重の線）にだけ 1 枚。
+ * より前なので図を付けない。id 5（体重の線）・id 7（有酸素）・id 8（休憩タイマー・±）に付く。
  */
 const WN_FIGS = [
   { id: 'weight-line', pad: { top: 4, right: 4, bottom: 0, left: 4 }, setup: setupWeightLine, teardown: teardownWeightLine },
+  // ★ `rest-timer` / `stepper` は `cardio-card` より前。`setupCardio` がトレッドミルの行を
+  //   SHOT_NOW に打ち、休憩タイマーの起点（全日で最も新しい `at`）がそちらへ移るため
+  { id: 'rest-timer', pad: { top: 8, right: 8, bottom: 0, left: 8 }, setup: setupRestTimer },
+  { id: 'stepper', pad: 8, setup: setupStepper, teardown: teardownStepper },
   { id: 'cardio-card', pad: 8, setup: setupCardio },
 ];
 
@@ -1014,6 +1018,55 @@ async function setupCardio(page, { ids }) {
   });
   await waitFor(async () => (await card.getByTestId('cardio-total').count()) === 1, '合計の行が出る');
   return [card];
+}
+
+/**
+ * 新機能のお知らせ id 8 の「休憩タイマー」の図。被写体は**ダンベルプレスのカードの見出し**
+ * （種目名と「休憩 2:00」）。
+ *
+ * ★ 当日の最後のセットが 10:28、`SHOT_NOW` が 10:30 なので、経過が 2:00 で出る。
+ *   起点はダンベルプレス（記録の最後に打った種目）。ベンチプレスは `PINNED` で
+ *   見出しにピンが付くので、休憩タイマーの図には使わない。
+ * ★ 下だけ 0（見出しの直下の行が写り込むため）。
+ */
+async function setupRestTimer(page, { ids }) {
+  await gotoTab(page, 'tab-record', 'screen-record');
+  await selectDay(page, DAY_TODAY);
+  const card = page.locator(`#card-${ids.byName('ダンベルプレス').id}`);
+  await card.getByTestId('rest-timer').waitFor({ state: 'visible' });
+  await settle(page);
+  return [card.locator('.card-head')];
+}
+
+/**
+ * 新機能のお知らせ id 8 の「± ボタン」の図。被写体は**ベンチプレスの 3 行目のセット行の
+ * 重さの欄を開いたときに、その上に出る − / ＋ の箱**と、その行。
+ *
+ * ★ 欄をタップすると `stepper` が出る。箱はその欄の上に付くので、行も一緒に入れて
+ *   「どの欄の上に出ているか」が 1 枚で分かるようにする（union の clip）。
+ */
+async function setupStepper(page, { ids }) {
+  await gotoTab(page, 'tab-record', 'screen-record');
+  await selectDay(page, DAY_TODAY);
+  const card = page.locator(`#card-${ids.byName('ベンチプレス').id}`);
+  const row = card.getByTestId('set-row').last();
+  await row.getByTestId('set-weight').click();
+  // ★ `stepper` は欄ごとに DOM にあり（重さ・回数の 2 種 × 全行）、見えるのは開いた欄の 1 つ。
+  //   `getByTestId('stepper')` 単独では strict mode で落ちるので、行の中の最初（重さ）で待つ
+  const box = row.getByTestId('stepper').first();
+  await box.waitFor({ state: 'visible' });
+  await settle(page);
+  return [box, row];
+}
+
+async function teardownStepper(page) {
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  });
+  await waitFor(
+    async () => (await page.locator('[data-testid="stepper"]:visible').count()) === 0,
+    '± の箱が消える',
+  );
 }
 
 /**

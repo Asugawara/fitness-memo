@@ -499,9 +499,12 @@ test('実施日に部位カラーのドットが出て、4 部位を記録して
   expect(styles).toEqual(['background:#e0524a', 'background:#2f7fd1', 'background:#e0912a']);
   expect(styles).not.toContain('background:#7a56c9');
 
-  // 記録の無い日にはドットが出ない
-  await expect(dayCell(page, daysAgo(1))).toHaveAttribute('data-trained', 'false');
-  await expect(dayCell(page, daysAgo(1)).getByTestId('cal-dot')).toHaveCount(0);
+  // 記録の無い日にはドットが出ない。★ 今日と同じ月の別の日を使う（「昨日」は毎月 1 日に
+  //   前月になり、今月のカレンダーにセルが無い）
+  const other = new Date(today);
+  other.setDate(today.getDate() === 1 ? 2 : 1);
+  await expect(dayCell(page, other)).toHaveAttribute('data-trained', 'false');
+  await expect(dayCell(page, other).getByTestId('cal-dot')).toHaveCount(0);
 });
 
 test('月フッタが実施日数・合計・セット数を正しく出す', async ({ page }) => {

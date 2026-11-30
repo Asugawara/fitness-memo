@@ -9,8 +9,14 @@ import { test, expect } from '@playwright/test';
 
 const STORAGE_KEY = 'fitness-memo/v3';
 const WEEKDAY_JA = ['日', '月', '火', '水', '木', '金', '土'];
-// 固定の起点。JST 18:00（ブラウザの TZ に依らず、日付キーは `new Date()` から取る）
-const T0 = new Date('2026-11-30T18:00:00+09:00');
+// 固定の起点。**今日の** 18:00（Node とブラウザの TZ は playwright.config.mjs が揃える）。
+// ★ 日付を決め打ちしない。`daysAgo` / `openCalendarOn` / 日付キーは Node の `new Date()` から
+//   取るので、ブラウザの「今日」もそれと同じ日にしないと、その日以外は暦がずれて落ちる
+//   （2026-11-30 決め打ちだった版は 12/01 から試験 9 が落ちた）
+const T0 = (() => {
+  const d = new Date();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 18, 0, 0);
+})();
 
 // ── ヘルパ（共有モジュールは持たない。各スペックに複製する） ──────────────────
 

@@ -447,6 +447,9 @@ test('16. ★ 画面の一番下にある欄にフォーカスしても、欄の
   // 欄の下に文書の高さが要る。1 種目だけだと欄は画面の上の方までしか上がらないので、
   // 下にもう 1 種目足してから、1 種目目の欄を「スクロールで画面の一番下」へ送る
   await addExercise(page, 'スクワット');
+  // アプリは種目を足した次のフレームで新カードへスクロールする（day.rs の scroll_to_id）。
+  // それが済んでから scrollIntoView しないと上書きされる
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   await weight.evaluate((el) => el.scrollIntoView({ block: 'end' }));
 
   // 前提：欄が箱の置かれる帯（画面下端から 96px）に重なる位置にある

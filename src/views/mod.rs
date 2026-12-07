@@ -145,6 +145,7 @@ pub enum SettingsPage {
     WeightLine,
     Manual,
     Language,
+    RestPos,
 }
 
 #[derive(Clone, Copy)]
@@ -291,6 +292,17 @@ pub struct RestCtx {
 
 pub fn use_rest() -> RestCtx {
     use_context::<RestCtx>().expect("RestCtx が provide されていない")
+}
+
+/// 休憩タイマーの置き場所（設定 › 休憩タイマー）。`Card` なら種目カードの見出し、
+/// `Bottom` なら画面の下の帯（adr/ux/rest-timer-position-setting.md）。
+#[derive(Clone, Copy)]
+pub struct RestPosCtx(pub RwSignal<crate::core::RestPos>);
+
+pub fn use_rest_pos() -> RwSignal<crate::core::RestPos> {
+    use_context::<RestPosCtx>()
+        .expect("RestPosCtx が provide されていない")
+        .0
 }
 
 /// 欄にフォーカスが入ったとき。値があれば薄字（placeholder）に移して欄を空にする。
@@ -1052,6 +1064,33 @@ pub fn App() -> impl IntoView {
         now: rest_now,
     });
     let _ = set_interval_with_handle(move || rest_now.set(now_ms()), Duration::from_secs(1));
+    let rest = use_rest();
+    let rest_pos = RwSignal::new(storage::rest_pos());
+    provide_context(RestPosCtx(rest_pos));
+    // ★ 画面の下の帯。タブも選択日も問わず出す（種目名が出るので何の休憩か分かる）。
+    //   出す条件は 3 つ: `Bottom`・起点がある・経過が 600 秒未満（`rest_secs` が `Some`）
+    let rest_strip = move || {
+        if rest_pos.get() != crate::core::RestPos::Bottom {
+            return None;
+        }
+        let anchor = rest.anchor.get()?;
+        let secs = crate::core::rest_secs(anchor.at, rest.now.get())?;
+        let (name, interval) = db.with(|d| {
+            let e = d.exercise(anchor.exercise);
+            (
+                e.map(|e| ex_name(e).to_string())
+                    .unwrap_or_else(|| t().day.deleted_exercise.to_string()),
+                e.and_then(|e| e.interval_sec),
+            )
+        });
+        let ready = crate::core::rest_ready(secs, interval);
+        Some(view! {
+            <div class="rest-strip" data-testid="rest-strip">
+                <span class="rest-strip-name" data-testid="rest-timer-exercise">{name}</span>
+                {day::rest_timer_view(secs, ready)}
+            </div>
+        })
+    };
     // ★ 起動時に 1 回だけ評価する（上の HistoryCtx と同じ位置・同じ理由）。既読を
     //   まだ記録していなければここで基準値を書く（`whatsnew::bootstrap` の doc を参照）。
     //   言語切替クロージャの外なので、切り替えるたびに再実行されることはない
@@ -1179,6 +1218,8 @@ pub fn App() -> impl IntoView {
                             Tab::Settings => view! { <Settings /> }.into_any(),
                         }}
                     </main>
+
+                    {rest_strip}
 
                     <nav class="bottom-tabs" data-testid="bottom-tabs">
                         {tab_button(Tab::Record, t.common.tab_record, "tab-record")}

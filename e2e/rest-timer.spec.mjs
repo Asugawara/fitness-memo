@@ -337,3 +337,194 @@ test('11. 入力欄にフォーカスして kb-open が付いている間は隠�
   await expect(page.locator('.app')).not.toHaveClass(/kb-open/);
   await expect(restTimers(page)).toBeVisible();
 });
+
+// ── 12〜19. 画面の下の帯（adr/ux/rest-timer-position-setting.md）────────────
+
+/** 設定 › 休憩タイマーで 2 択のどちらかを押し、記録タブへ戻る。 */
+async function setRestPos(page, pos) {
+  await page.getByTestId('tab-settings').click();
+  await page.getByTestId('settings-row-rest-pos').click();
+  await page.locator(`[data-testid="rest-pos-btn"][data-pos="${pos}"]`).click();
+  await page.getByTestId('settings-back').click();
+  await page.getByTestId('tab-record').click();
+  await expect(page.getByTestId('screen-record')).toBeVisible();
+}
+
+const restStrip = (page) => page.getByTestId('rest-strip');
+
+/** 要素が今の画面（ビューポート）の中に全部見えているか。 */
+async function expectInViewport(page, locator) {
+  const box = await locator.boundingBox();
+  const vh = await page.evaluate(() => window.innerHeight);
+  expect(box, '要素の箱が取れる').not.toBeNull();
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(vh);
+}
+
+// ── 12. 「画面の下」にすると帯が出て、見出しからは消える ─────────────────────
+
+test('12. 設定で「画面の下」にして回数を打つと、タブバーの上に種目名と休憩が出て、見出しには出ない', async ({
+  page,
+}) => {
+  await openApp(page);
+  await setRestPos(page, 'bottom');
+  const card = await addExercise(page, 'ベンチプレス');
+  await card.getByTestId('set-reps').first().fill('10');
+  await blurActive(page);
+
+  await expect(restStrip(page)).toHaveCount(1);
+  await expect(restStrip(page).getByTestId('rest-timer-exercise')).toHaveText('ベンチプレス');
+  await expect(restStrip(page)).toContainText(/休憩\s*0:00/);
+  await expect(card.getByTestId('rest-timer')).toHaveCount(0);
+});
+
+// ── 13. リロードしても「画面の下」のまま ─────────────────────────────────────
+
+test('13. リロードしても「画面の下」のまま（ui_state の rest_pos が "bottom"）', async ({ page }) => {
+  await openApp(page);
+  await setRestPos(page, 'bottom');
+  const raw = await page.evaluate(() => localStorage.getItem('fitness-memo/ui/v1'));
+  expect(JSON.parse(raw).rest_pos).toBe('bottom');
+
+  const card = await addExercise(page, 'ベンチプレス');
+  await card.getByTestId('set-reps').first().fill('10');
+  await blurActive(page);
+  await expect(restStrip(page)).toHaveCount(1);
+
+  await page.reload();
+  await expect(page.getByTestId('screen-record')).toBeVisible();
+  await expect(restStrip(page)).toHaveCount(1);
+});
+
+// ── 14. 起点のカードを画面の外へ出しても、帯は画面の中に見えている ─────────────
+
+test('14. 起点のカードを画面の外へスクロールしても、帯は画面の中に見えている', async ({
+  page,
+}) => {
+  await openApp(page);
+  await setRestPos(page, 'bottom');
+  const bench = await addExercise(page, 'ベンチプレス');
+  await bench.getByTestId('set-reps').first().fill('10');
+  await blurActive(page);
+  // 起点は動かさずに、下に別の種目を足してベンチを画面の外へ押し出す。
+  // 画面の高さは端末で違う（Pixel 7 は 839px）ので、外に出るまで最大 6 種目まで足す
+  const extras = ['スクワット', 'デッドリフト', 'ダンベルプレス', 'レッグプレス', 'ショルダープレス', 'サイドレイズ'];
+  const vh = await page.evaluate(() => window.innerHeight);
+  const outside = async () => {
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    const box = await bench.boundingBox();
+    return box.y + box.height <= 0 || box.y >= vh;
+  };
+  let pushed = await outside();
+  for (const name of extras) {
+    if (pushed) break;
+    await addExercise(page, name);
+    pushed = await outside();
+  }
+  expect(pushed, '6 種目足してもベンチが画面の外に出ない').toBe(true);
+  await expect(restStrip(page)).toBeVisible();
+  await expectInViewport(page, restStrip(page));
+});
+
+// ── 15. 推移タブ・設定タブへ移っても帯が見える ───────────────────────────────
+
+test('15. 推移タブ・設定タブへ移っても帯が見える', async ({ page }) => {
+  await openApp(page);
+  await setRestPos(page, 'bottom');
+  const card = await addExercise(page, 'ベンチプレス');
+  await card.getByTestId('set-reps').first().fill('10');
+  await blurActive(page);
+  await expect(restStrip(page)).toBeVisible();
+
+  await page.getByTestId('tab-progress').click();
+  await expect(page.getByTestId('screen-progress')).toBeVisible();
+  await expect(restStrip(page)).toBeVisible();
+
+  await page.getByTestId('tab-settings').click();
+  await expect(page.getByTestId('screen-settings')).toBeVisible();
+  await expect(restStrip(page)).toBeVisible();
+});
+
+// ── 16. 過去日を開いても帯が出る（種目名が出るので何の休憩かは分かる） ────────────
+
+test('16. 過去日を開いても帯が出る', async ({ page }) => {
+  await openApp(page);
+  await setRestPos(page, 'bottom');
+  const today = await addExercise(page, 'ベンチプレス');
+  await today.getByTestId('set-reps').first().fill('10');
+  await blurActive(page);
+  await expect(restStrip(page)).toHaveCount(1);
+
+  await openDay(page, daysAgo(1));
+  await expect(restStrip(page)).toHaveCount(1);
+  await expect(restStrip(page).getByTestId('rest-timer-exercise')).toHaveText('ベンチプレス');
+});
+
+// ── 17. キーボード表示中（kb-open）は帯が隠れ、外すと戻る ────────────────────
+
+test('17. 入力欄にフォーカスして kb-open が付くと帯は見えず、外すと戻る', async ({ page }) => {
+  await openApp(page);
+  await setRestPos(page, 'bottom');
+  const card = await addExercise(page, 'ベンチプレス');
+  await card.getByTestId('set-reps').first().fill('10');
+  await expect(page.locator('.app')).toHaveClass(/kb-open/);
+  await expect(restStrip(page)).toBeHidden();
+
+  await blurActive(page);
+  await expect(page.locator('.app')).not.toHaveClass(/kb-open/);
+  await expect(restStrip(page)).toBeVisible();
+});
+
+// ── 18. 重ならない・末尾が隠れない ──────────────────────────────────────────
+
+test('18. 帯の下端がタブバーの上端と一致し、「種目を追加」は帯の上にあり、末尾のカードは帯に隠れない', async ({
+  page,
+}) => {
+  await openApp(page);
+  await setRestPos(page, 'bottom');
+  const bench = await addExercise(page, 'ベンチプレス');
+  await bench.getByTestId('set-reps').first().fill('10');
+  await blurActive(page);
+  await addExercise(page, 'スクワット');
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+
+  const strip = await restStrip(page).boundingBox();
+  const tabs = await page.getByTestId('bottom-tabs').boundingBox();
+  // `.bottom-tabs` は border-top 1px ぶん高い（56 + 1）。帯の下端の 1px はその線と重なり、
+  // タブバーが上に描かれる。ボタン（.tab-btn）には被らない
+  const btn = await page.locator('.tab-btn').first().boundingBox();
+  expect(strip.y + strip.height).toBeGreaterThanOrEqual(tabs.y - 0.5);
+  expect(strip.y + strip.height).toBeLessThanOrEqual(btn.y + 0.5);
+
+  const addWrap = await page.locator('.add-wrap').boundingBox();
+  expect(addWrap.y + addWrap.height).toBeLessThanOrEqual(strip.y + 0.5);
+
+  // 末尾のカード（最後に足したスクワット）の下端は、帯の上端より上
+  const last = await cardOf(page, 'スクワット').boundingBox();
+  expect(last.y + last.height).toBeLessThanOrEqual(strip.y + 0.5);
+});
+
+// ── 19. 10 分で帯が消え、「種目を追加」が元の位置（タブバーの上 8px）へ戻る ────
+
+test('19. 600 秒進めると帯が消え、.add-wrap の bottom が帯の分（32px）だけ下がって元に戻る', async ({
+  page,
+}) => {
+  await openApp(page);
+  await setRestPos(page, 'bottom');
+  const card = await addExercise(page, 'ベンチプレス');
+  await card.getByTestId('set-reps').first().fill('10');
+  await blurActive(page);
+  await expect(restStrip(page)).toHaveCount(1);
+
+  // `.add-wrap` の bottom は `calc(var(--tabbar) + env(safe-area-inset-bottom) + var(--rest-strip) + 8px)`。
+  // テスト環境の safe-area は 0。帯があるときは 56 + 32 + 8 = 96px、消えたあとは 56 + 8 = 64px
+  const addWrapBottom = () =>
+    page.evaluate(() => getComputedStyle(document.querySelector('.add-wrap')).bottom);
+  // 帯が出ている間は 32px 上がる
+  expect(await addWrapBottom()).toBe('96px');
+
+  await page.clock.fastForward(600_000);
+  await expect(restStrip(page)).toHaveCount(0);
+  // 消えると元の位置（タブバーの上 8px）に戻る
+  expect(await addWrapBottom()).toBe('64px');
+});

@@ -332,6 +332,10 @@ const WN_FIGS = [
   //   SHOT_NOW に打ち、休憩タイマーの起点（全日で最も新しい `at`）がそちらへ移るため
   { id: 'rest-timer', pad: { top: 8, right: 8, bottom: 0, left: 8 }, setup: setupRestTimer },
   { id: 'stepper', pad: 8, setup: setupStepper, teardown: teardownStepper },
+  // ★ `rest-bottom` も `cardio-card` より前（起点を `rest-timer` と同じ種目に保つ）。
+  //   帯は固定要素なので scroll: false。帯は画面幅いっぱい・下端がビューポートの下端に付くので、
+  //   左右と下の pad は 0（足すとビューポートをはみ出す）
+  { id: 'rest-bottom', pad: { top: 8, right: 0, bottom: 0, left: 0 }, scroll: false, setup: setupRestBottom, teardown: teardownRestBottom },
   { id: 'cardio-card', pad: 8, setup: setupCardio },
 ];
 
@@ -1057,6 +1061,47 @@ async function setupStepper(page, { ids }) {
   await box.waitFor({ state: 'visible' });
   await settle(page);
   return [box, row];
+}
+
+/**
+ * 新機能のお知らせ id 9 の図。被写体は**タブバーの上に出た休憩タイマーの帯**と、その下の
+ * タブバー（帯が何の上に乗るかを 1 枚で見せる）。
+ *
+ * ★ 設定の「休憩タイマー」を「画面の下」にしてから記録タブへ戻る。起点は `rest-timer` と
+ *   同じ（ダンベルプレス）。`teardownRestBottom` で「カードの見出し」へ戻す（ctx 全体の
+ *   設定を汚さないため）。
+ */
+async function setupRestBottom(page) {
+  await gotoTab(page, 'tab-settings', 'screen-settings');
+  if ((await page.getByTestId('settings-back').count()) > 0) {
+    await page.getByTestId('settings-back').click();
+    await settle(page);
+  }
+  await page.getByTestId('settings-row-rest-pos').click();
+  await page.locator('[data-testid="rest-pos-btn"][data-pos="bottom"]').click();
+  await settle(page);
+  await page.getByTestId('settings-back').click();
+  await settle(page);
+  await gotoTab(page, 'tab-record', 'screen-record');
+  await selectDay(page, DAY_TODAY);
+  const strip = page.getByTestId('rest-strip');
+  await strip.waitFor({ state: 'visible' });
+  await settle(page);
+  return [strip, page.getByTestId('bottom-tabs')];
+}
+
+/** [`setupRestBottom`] の後始末。設定を「カードの見出し」へ戻す（以後の図に帯を残さない） */
+async function teardownRestBottom(page) {
+  await gotoTab(page, 'tab-settings', 'screen-settings');
+  if ((await page.getByTestId('settings-back').count()) > 0) {
+    await page.getByTestId('settings-back').click();
+    await settle(page);
+  }
+  await page.getByTestId('settings-row-rest-pos').click();
+  await page.locator('[data-testid="rest-pos-btn"][data-pos="card"]').click();
+  await settle(page);
+  await page.getByTestId('settings-back').click();
+  await settle(page);
 }
 
 async function teardownStepper(page) {

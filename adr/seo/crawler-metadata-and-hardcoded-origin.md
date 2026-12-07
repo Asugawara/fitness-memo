@@ -126,6 +126,6 @@
 
 **robots.txt を置く**: サブパス配信（[GitHub Pages の branch deploy（`release` / `docs`）を使う](../deploy/github-pages-branch-deploy.md)）なので `/fitness-memo/robots.txt` はどのクローラも読まない。オリジンルートの `robots.txt` は本リポジトリの配信範囲外であり、ここからは配置できない。実測すると 404 が返る＝既定で全許可なので、そもそも置く必要がない。却下。
 
-**`Trunk.toml` の `minify` を有効にする**: Core Web Vitals は SEO のランキング要因なので HTML / CSS / JS の圧縮は理屈として効く。しかし SRI ハッシュと `stamp-sw.sh` の BUILD_ID に触るリスクを負うことになり、そもそも転送量は wasm 885KB が支配している。SEO を理由にこのリスクは取らない。却下（速度を詰めるなら wasm 側の別タスク）。
+**`Trunk.toml` の `minify` を有効にする**: Core Web Vitals は SEO のランキング要因なので HTML / CSS / JS の圧縮は理屈として効く。しかし SRI ハッシュと `stamp-sw.sh` の BUILD_ID に触るリスクを負うことになり、そもそも転送量は wasm 885KB が支配している。SEO を理由にこのリスクは取らない。却下（速度を詰めるなら wasm 側の別タスク）。（後に、許諾文をコメントの外へ出して release ビルドだけ有効にした。SRI と BUILD_ID は minify 後に計算されることを実測で確かめてある: [許諾文をコメントの外へ出して trunk の minify を解禁する](../architecture/minify-with-licenses-outside-comments.md)）
 
 **`twitter:title` / `twitter:description` / `twitter:image` を個別指定する**: X の表示を独立して制御できる。しかし未指定なら `og:*` にフォールバックするので、二重管理が増えるだけになる。`twitter:card` のみ指定する。却下。

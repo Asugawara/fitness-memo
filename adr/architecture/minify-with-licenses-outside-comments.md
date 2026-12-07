@@ -115,3 +115,29 @@ Lantern の見積りでは**総バイトが変わらない**（CSS のバイト�
 属性は出力から黙って除去される＝外部 CSS のまま成功する）。使えるのは `rel="inline"` だけである。
 
 **trunk の `minify` を `always` にする。** debug の出力が読めなくなり `trunk serve` での確認が辛くなる。release に無い利得。
+
+## 追記（2026-12-07）: main へ rebase した時点で測り直した
+
+8 月から 3 か月半マージされないまま main が 132 コミット進み、`public/styles.css` は 78,998B → **115,166B** に増えた。
+同じ手順（同じ wasm で `--minify false` / minify ありの release ビルド 2 本、`--public-url /fitness-memo/`）で測り直した。
+
+| ファイル | raw before | raw after | 転送 before | 転送 after |
+|---|---|---|---|---|
+| `index.html` | 15,081 | **7,507** | 6,740 | **3,557** |
+| `styles-*.css` | 115,166 | **26,992** | 35,666 | **5,852** |
+| `fitness-memo-*.js` | 51,129 | 51,129 | 8,994 | 8,994 |
+| `*_bg.wasm` | 1,553,925 | 1,553,925 | 608,653 | 608,653 |
+
+**転送で 32,997B（約 33KB）減る**（`gzip -9` の A/B。8 月の 22,803B から増えた）。4 ファイルの転送合計 660,053B の約 5% にあたる。
+wasm も 447,526B → 608,653B に増えたので、削る割合（約 5%）は 8 月（22,803B ÷ グラフ内 499,571B ≒ 4.6%）とほぼ変わらない。
+カテゴリの見込みも 8 月と同じく +1 点前後で、**本番の数字はマージ後に測って書き足す**という扱いも変えない。
+
+8 月以降に `index.html` へ入った JSON-LD・`<noscript>` の本文・SW 登録のインラインスクリプトも確かめた。
+
+- 許諾文: `THE SOFTWARE IS PROVIDED` が 2、`Permission to use, copy, modify` が 1、`<!--` は 0
+- SRI: `integrity` 3 件（CSS / JS / wasm）が minify 後のファイルの sha384 と一致。**属性値の引用符は minify で外れる**（`integrity=sha384-…`）ので、`grep 'integrity="'` で数えると 0 件になる
+- JSON-LD: `type=application/ld+json` と引用符が外れるが、中身は `JSON.parse` できる
+- SW 登録のインラインスクリプト: minify-js で縮むが、`register('./sw.js')` と `?sw=off` の脱出口は残る（glue の JS と違って失敗しない）
+- `sw.js` の `__BUILD_ID__` / `__SHELL__` は置換済み。`stamp-sw.sh` は minify 後の staging を読む
+- CSS の意味: 記録 / 推移 / 設定 × ライト / ダークの 6 枚をフルページで撮り、6 組とも sha256 が一致（空の localStorage で撮影）
+- E2E: minify 済みの `dist-release` に対して全 project **1,168 passed / 10 skipped / 0 failed**

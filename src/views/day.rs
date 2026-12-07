@@ -31,8 +31,27 @@ use super::{
     Sheet, cur_lang, ex_name, fmt_clock, fmt_date, fmt_metric, fmt_set, fmt_weight, ghost_in,
     ghost_out, grp_name, kb_blur, kb_focus, keep_in_place_then_reveal, now_ms, parse_reps,
     parse_weight, reveal_edge_stepper, scroll_into_view_if_needed, scroll_to_id, t, use_dates,
-    use_db, use_drop_pct, use_history_count, use_kb, use_rest, use_steps, viewport_top,
+    use_db, use_drop_pct, use_history_count, use_kb, use_rest, use_rest_pos, use_steps,
+    viewport_top,
 };
+
+/// 休憩タイマーの表示（`m:ss` と ✓）。見出し（`Card`）と画面の下の帯（`App`）で同じものを使う。
+/// `role` / `data-testid` / `aria-label` は両方で共通。
+pub fn rest_timer_view(secs: u32, ready: bool) -> impl IntoView {
+    view! {
+        <span
+            class="rest-timer"
+            role="timer"
+            data-testid="rest-timer"
+            data-ready=ready.to_string()
+            aria-label=cur_lang().rest_since(secs, ready)
+        >
+            {t().day.rest}
+            <b>{core::fmt_rest(secs)}</b>
+            {ready.then_some("✓")}
+        </span>
+    }
+}
 
 /// 選択日に並べているカード 1 枚。
 ///
@@ -1889,26 +1908,19 @@ fn ExerciseCard(
     // ★ 起点のセットがこのカードの今日（選択日）の、この種目に属するときだけ描く。
     //   画面に出るのは `App` で 1 個。経過は `now − at` で毎回出す（描き直しのずれを持たない）
     let rest = use_rest();
+    // ★ 置き場所が「画面の下」のときは見出しに描かない（帯は `App` が描く）
+    let rest_pos = use_rest_pos();
     let rest_timer = move || {
+        if rest_pos.get() != core::RestPos::Card {
+            return None;
+        }
         let anchor = rest.anchor.get()?;
         if anchor.date != core::date_key(dates.selected.get()) || anchor.exercise != ex {
             return None;
         }
         let secs = core::rest_secs(anchor.at, rest.now.get())?;
         let ready = core::rest_ready(secs, interval.get());
-        Some(view! {
-            <span
-                class="rest-timer"
-                role="timer"
-                data-testid="rest-timer"
-                data-ready=ready.to_string()
-                aria-label=cur_lang().rest_since(secs, ready)
-            >
-                {t().day.rest}
-                <b>{core::fmt_rest(secs)}</b>
-                {ready.then_some("✓")}
-            </span>
-        })
+        Some(rest_timer_view(secs, ready))
     };
 
     view! {

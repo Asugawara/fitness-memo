@@ -40,7 +40,7 @@ use super::routine::{RoutineEditor, routine_exercise_names};
 use super::{
     SettingsPage, Sheet, cur_lang, ex_name, fmt_weight, grp_name, kb_blur, kb_focus, parse_weight,
     scroll_into_view_if_needed, t, use_db, use_drop_pct, use_drops, use_history_count, use_kb,
-    use_lang, use_open_group, use_settings_page, use_steps, use_weight_lines,
+    use_lang, use_open_group, use_rest_pos, use_settings_page, use_steps, use_weight_lines,
 };
 
 /// 部位を追加するときの既定色。プリセットの 6 色を順に回す。
@@ -299,6 +299,7 @@ pub fn Settings() -> impl IntoView {
     let drops = use_drops();
     let drop_pct = use_drop_pct();
     let steps = use_steps();
+    let rest_pos = use_rest_pos();
     let lines = use_weight_lines();
     // ★ 落とし幅の入力欄のため。キーボードが開くとタブ帯を隠す仕組みに乗せる
     //   （adr/pwa/hide-tabs-when-keyboard-open.md）
@@ -414,6 +415,20 @@ pub fn Settings() -> impl IntoView {
                             // ★ 右端は件数ではなく現在値。ただし素の数字だと「種目 28」と
                             //   同じ件数に見えるので単位を付ける（言語行の endonym と同じで、
                             //   行の値とセグメントのラベルに**同じ関数**を使う）
+                            // ★ ± ボタンの行の隣。どちらも入力欄の操作の見え方に関わる
+                            {section_row(
+                                t.settings.row_rest_pos,
+                                Some(Signal::derive(move || {
+                                    let s = &cur_lang().strings().settings;
+                                    match rest_pos.get() {
+                                        core::RestPos::Card => s.rest_pos_card,
+                                        core::RestPos::Bottom => s.rest_pos_bottom,
+                                    }
+                                    .to_string()
+                                })),
+                                "settings-row-rest-pos",
+                                move || go(SettingsPage::RestPos),
+                            )}
                             {section_row(
                                 t.settings.row_history,
                                 Some(
@@ -665,6 +680,53 @@ pub fn Settings() -> impl IntoView {
 
                         <p class="settings-note muted" data-testid="drop-pct-note">
                             {t.settings.drop_pct_note}
+                        </p>
+                    }
+                        .into_any()
+                }
+                SettingsPage::RestPos => {
+                    // 言語 / 表示数ページと同じ形（同値ガード → 保存 → シグナル）
+                    let pick = move |p: core::RestPos| {
+                        if rest_pos.get_untracked() == p {
+                            return;
+                        }
+                        storage::save_rest_pos(p);
+                        rest_pos.set(p);
+                    };
+                    view! {
+                        {back_head(t.settings.row_rest_pos, move || go(SettingsPage::Root))}
+
+                        // ★ 2 択の `.segmented`。左が既定（「カードの見出し」）
+                        <div
+                            class="segmented"
+                            role="group"
+                            aria-label=t.settings.row_rest_pos
+                            data-testid="rest-pos-select"
+                        >
+                            {[
+                                (core::RestPos::Card, t.settings.rest_pos_card),
+                                (core::RestPos::Bottom, t.settings.rest_pos_bottom),
+                            ]
+                                .into_iter()
+                                .map(|(p, label)| {
+                                    view! {
+                                        <button
+                                            class="seg-btn"
+                                            class:active=move || rest_pos.get() == p
+                                            aria-pressed=move || (rest_pos.get() == p).to_string()
+                                            data-testid="rest-pos-btn"
+                                            data-pos=p.tag()
+                                            on:click=move |_| pick(p)
+                                        >
+                                            {label}
+                                        </button>
+                                    }
+                                })
+                                .collect::<Vec<_>>()}
+                        </div>
+
+                        <p class="settings-note muted" data-testid="rest-pos-note">
+                            {t.settings.rest_pos_note}
                         </p>
                     }
                         .into_any()

@@ -132,7 +132,7 @@
      SOFTWARE.
      ──────────────────────────────────────────────────────────────────── -->
 
-<link rel="stylesheet" href="/fitness-memo/styles-571dfa2ed43b0cb9.css" integrity="sha384-n4sO9nPP4UJqnOxwwFASfftFDlMlEbAN7hkn6PzNqqQQsL3ubXStB/cDXLkN1EgT"/>
+<link rel="stylesheet" href="/fitness-memo/styles-50cccbef08296fdd.css" integrity="sha384-6ex11tYLA+qlV8cgVSlomOkmKSij2vXriJACjruWhqRekflSOszHXMotyZe5M7zz"/>
 
 
 <!-- og:image の実体。クローラ専用なので stamp-sw.sh が SW のシェルから除外している -->
@@ -148,8 +148,8 @@
 
 
 <script type="module">
-import init, * as bindings from '/fitness-memo/fitness-memo-db0ca7bb969c45a5.js';
-const wasm = await init({ module_or_path: '/fitness-memo/fitness-memo-db0ca7bb969c45a5_bg.wasm' });
+import init, * as bindings from '/fitness-memo/fitness-memo-41b75e3d5b87bd1b.js';
+const wasm = await init({ module_or_path: '/fitness-memo/fitness-memo-41b75e3d5b87bd1b_bg.wasm' });
 
 
 window.wasmBindings = bindings;
@@ -158,7 +158,7 @@ window.wasmBindings = bindings;
 dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
 
 </script>
-<link rel="modulepreload" href="/fitness-memo/fitness-memo-db0ca7bb969c45a5.js" crossorigin="anonymous" integrity="sha384-/ut8n+9Nej7P9qz6EYNhjhaM6ioYI1EVz+2Mk7HLrOgjM1hEwetsagmc+seOeMR3"><link rel="preload" href="/fitness-memo/fitness-memo-db0ca7bb969c45a5_bg.wasm" crossorigin="anonymous" integrity="sha384-odazzfIENPrwaEyfwD+65B+J5uiPmsOvMECHMI5rvajF6nmFeim/zne/KLA++0yy" as="fetch" type="application/wasm"></head>
+<link rel="modulepreload" href="/fitness-memo/fitness-memo-41b75e3d5b87bd1b.js" crossorigin="anonymous" integrity="sha384-uqZofHb73/7dXdsAfR6jt4N95X7/rrokXV7NAtDhTH9+3TTvb6gzLItPee0/IXkA"><link rel="preload" href="/fitness-memo/fitness-memo-41b75e3d5b87bd1b_bg.wasm" crossorigin="anonymous" integrity="sha384-Dyny4baHlF3Z1RhOE+I0VKaajCtbgxRfxur5Ro2rOSLvl5c5eTQf+ifCUHcrQYLt" as="fetch" type="application/wasm"></head>
 <body>
 <!-- CSR なので配信される HTML の body にはテキストが 1 文字も無い。Googlebot は JS を
      実行するので通常は問題にならないが、**JS を実行しないクローラ（LLM 系の多くを含む）

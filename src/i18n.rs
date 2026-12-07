@@ -408,6 +408,12 @@ pub struct Settings {
     pub steps_side_note: &'static str,
     /// 種目の編集シートの欄名。
     pub field_steps: &'static str,
+    /// 設定の「休憩タイマー」行の名前と、右端の現在値・2 択の文字。並びは「カードの見出し」が左（既定）。
+    pub row_rest_pos: &'static str,
+    pub rest_pos_card: &'static str,
+    pub rest_pos_bottom: &'static str,
+    /// 2 択の注記。両方の場所が何を出すかを 1 文ずつ書く。
+    pub rest_pos_note: &'static str,
 }
 
 const JA_SETTINGS: Settings = Settings {
@@ -479,6 +485,10 @@ const JA_SETTINGS: Settings = Settings {
     side_keyboard: "キーボードの上",
     steps_side_note: "片手で持つときは、持つ手の側に寄せると親指で届きます",
     field_steps: "± の幅 (kg)",
+    row_rest_pos: "休憩タイマー",
+    rest_pos_card: "カードの見出し",
+    rest_pos_bottom: "画面の下",
+    rest_pos_note: "カードの見出し：今までどおり、種目カードの見出しの右端に出します。画面の下：数えている間だけ、タブバーの上に種目名と経過を出します。推移・設定タブでも見えます",
 };
 
 const EN_SETTINGS: Settings = Settings {
@@ -550,6 +560,10 @@ const EN_SETTINGS: Settings = Settings {
     side_keyboard: "Above keys",
     steps_side_note: "Holding the phone in one hand? Put them on that side so your thumb can reach.",
     field_steps: "± step (kg)",
+    row_rest_pos: "Rest timer",
+    rest_pos_card: "Card header",
+    rest_pos_bottom: "Bottom of screen",
+    rest_pos_note: "Card header: shown at the right of each exercise card's heading, as before. Bottom of screen: while counting, the exercise name and elapsed time show just above the tab bar, also on the Progress and Settings tabs.",
 };
 
 // ── core.rs ─────────────────────────────────────────────────────────────────
@@ -1172,7 +1186,7 @@ const JA_MANUAL: Manual = Manual {
                 "体重とその日の体調メモは持ち込みません。",
                 "コピーで入ったセットには時刻が付きません。重量か回数を打ち直した行にだけ、その時刻が入ります。",
                 "時刻が入ったセットがあると、その種目のカードの見出しに「休憩 m:ss」が出ます。打ち直しでは戻らず、次の行の回数を打つと0:00から数え直します。",
-                "インターバル秒に達すると✓が付き、10分経つと消えます。画面を消しても、点け直せば正しい秒数になります（ロック画面には出ません）。",
+                "インターバル秒に達すると✓が付き、10分経つと消えます。画面を消しても、点け直せば正しい秒数になります（ロック画面には出ません）。設定タブの『休憩タイマー』で「画面の下」にすると、タブバーの上にも出せます。",
                 "直すときは欄をタップすると空になるので、そのまま打てます。何も打たずに離れれば元に戻ります。欄の上に出る − / ＋ の幅と位置（左端・右端・欄の上・キーボードの上）は設定タブの『± ボタン』で、種目ごとには種目の編集で変えられます。",
             ],
             fig_alt: "空のカードと「前回をコピー」",
@@ -1394,7 +1408,7 @@ const EN_MANUAL: Manual = Manual {
                 "Body weight and the day's condition note are never copied.",
                 "Copied sets carry no time. Only a row whose weight or reps you retype gets the time you typed it.",
                 "When a set has a time, its exercise card shows \"Rest m:ss\" in the heading. Retyping does not reset it; typing reps on the next row starts it again at 0:00.",
-                "It shows ✓ once the interval is reached and disappears after 10 minutes. Switching the screen off and back on shows the right time (it does not appear on the lock screen).",
+                "It shows ✓ once the interval is reached and disappears after 10 minutes. Switching the screen off and back on shows the right time (it does not appear on the lock screen). Under Settings › Rest timer, \"Bottom of screen\" also shows it just above the tab bar.",
                 "To fix a value, tap the field: it clears, so you can type straight over it. Leave it without typing and the value comes back. The − / + steps and their position (left edge, right edge or above the field) are set under Settings › ± buttons, and per exercise under Exercises › Edit.",
             ],
             fig_alt: "An empty card with Copy last time",
@@ -1801,6 +1815,21 @@ pub struct ReleaseNote {
 ///   `<slug>-<release id>`（例 `weight-line-9`）
 /// - **既存 id 1〜5 は基準より前のものなので触らない**（文言もフィールド割当も）
 pub const RELEASES: &[ReleaseNote] = &[
+    ReleaseNote {
+        id: 9,
+        date: "2026-12-07",
+        items: &[ReleaseItem {
+            ja: "休憩タイマーを、種目カードの見出しに加えて「画面の下」（タブバーの上の細い帯）にも出せるようになりました。設定タブ → 休憩タイマー で選べます。",
+            en: "The rest timer can now also show at the bottom of the screen, as a thin strip just above the tab bar, besides the card heading. Choose it under Settings › Rest timer.",
+            fig: Some(ReleaseFig {
+                id: "rest-bottom",
+                alt_ja: "タブバー上の休憩タイマー",
+                alt_en: "Rest timer above the tab bar",
+                size_ja: (786, 192),
+                size_en: (786, 192),
+            }),
+        }],
+    },
     ReleaseNote {
         id: 8,
         date: "2026-12-01",

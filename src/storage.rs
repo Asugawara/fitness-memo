@@ -510,6 +510,10 @@ struct UiState {
     /// 書き方と理由は `weight_steps` と同じ（文字列で持ち、解釈は core 側）。
     #[serde(default)]
     stepper_side: Option<String>,
+    /// 休憩タイマーの置き場所（`"card"` / `"bottom"`）。`None` と知らない値は「カードの見出し」。
+    /// 書き方と理由は `stepper_side` と同じ（文字列で持ち、解釈は core 側）。
+    #[serde(default)]
+    rest_pos: Option<String>,
 }
 
 fn ui_state() -> UiState {
@@ -621,6 +625,18 @@ pub fn stepper_side() -> core::StepperSide {
 pub fn save_stepper_side(side: core::StepperSide) {
     update_ui(|u| {
         u.stepper_side = Some(side.tag().to_string());
+    });
+}
+
+/// 休憩タイマーの置き場所。未設定は「カードの見出し」。
+pub fn rest_pos() -> core::RestPos {
+    core::rest_pos_setting(ui_state().rest_pos.as_deref())
+}
+
+/// 休憩タイマーの置き場所を保存する。クリックのたびに 1 回きりなので debounce しない。
+pub fn save_rest_pos(pos: core::RestPos) {
+    update_ui(|u| {
+        u.rest_pos = Some(pos.tag().to_string());
     });
 }
 

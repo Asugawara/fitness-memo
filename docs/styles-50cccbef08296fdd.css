@@ -35,7 +35,15 @@
 
   /* `block: nearest` で下端に寄せるとき sticky の帯（`.add-wrap`: 下端オフセット 8px +
      高さ 66px）を避けて 8px 空ける。66 は E2E V5 で実測と突き合わせる */
-  --reveal-bottom: calc(var(--tabbar) + env(safe-area-inset-bottom) + 82px);
+  --reveal-bottom: calc(var(--tabbar) + env(safe-area-inset-bottom) + 82px + var(--rest-strip));
+
+  /* 画面の下の休憩タイマーの帯（adr/ux/rest-timer-position-setting.md）。出ているときだけ 32px
+     空けて、最後のカードや「種目を追加」が帯の裏に入らないようにする */
+  --rest-strip: 0px;
+}
+
+:root:has(.rest-strip) {
+  --rest-strip: 32px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -75,7 +83,7 @@ body {
   font-size: 15px;
   line-height: 1.5;
   /* ボトムタブに本文が隠れないぶんの余白 */
-  padding-bottom: calc(var(--tabbar) + env(safe-area-inset-bottom));
+  padding-bottom: calc(var(--tabbar) + env(safe-area-inset-bottom) + var(--rest-strip));
 }
 
 button,
@@ -205,6 +213,7 @@ h3 {
                                 兄弟より前へ出るだけで、sticky の帯より下なのが正しい
      .add-wrap（sticky）   9  … タブバーより下
      .bottom-tabs         10
+     .rest-strip          10  … タブバーの上の細い帯（.bottom-tabs と同じ層。両者は重ならない）
      .sheet（<dialog>）   top layer … z-index を持たない（持っても効かない）
 
    ★ シートの中は <dialog> が作る別の重なり文脈なので、上の並びとは勝ち負けしない。
@@ -246,6 +255,38 @@ h3 {
    interactive-widget=resizes-visual が無視される既知バグ）。最小で確実な対策として
    入力フォーカス中はタブバーごと隠す。DevTools では再現しない項目。 */
 .kb-open .bottom-tabs {
+  display: none;
+}
+
+/* 画面の下の休憩タイマー（設定 › 休憩タイマー › 画面の下）。タブバーの真上の細い帯。
+   種目名は省略記号で 1 行、経過は `.rest-timer` をそのまま使う。押せない（<button> にしない） */
+.rest-strip {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--tabbar) + env(safe-area-inset-bottom));
+  z-index: 10;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.rest-strip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* キーボードが出ている間は隠す（入力欄の上を空けるため。.bottom-tabs と同じ） */
+.kb-open .rest-strip {
   display: none;
 }
 
@@ -1584,7 +1625,7 @@ h3 {
    z-index を省くと DOM 順で重なりが決まり、過去に押せない要素を作っている） */
 .add-wrap {
   position: sticky;
-  bottom: calc(var(--tabbar) + env(safe-area-inset-bottom) + 8px);
+  bottom: calc(var(--tabbar) + env(safe-area-inset-bottom) + var(--rest-strip) + 8px);
   z-index: 9;
   display: flex;
   justify-content: center;

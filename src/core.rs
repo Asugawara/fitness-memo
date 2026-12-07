@@ -1154,6 +1154,35 @@ pub fn stepper_side_setting(saved: Option<&str>) -> StepperSide {
     }
 }
 
+/// 休憩タイマーの置き場所（adr/ux/rest-timer-position-setting.md）。
+///
+/// `Card` は今の「種目カードの見出しの右端」。`Bottom` は画面の下、タブバーの上の細い帯。
+/// 既定は `Card`（既存の見た目を変えない）。
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum RestPos {
+    #[default]
+    Card,
+    Bottom,
+}
+
+impl RestPos {
+    /// 保存に使う綴り。
+    pub fn tag(self) -> &'static str {
+        match self {
+            RestPos::Card => "card",
+            RestPos::Bottom => "bottom",
+        }
+    }
+}
+
+/// 保存文字列 → 置き場所。`"bottom"` 以外（未設定・知らない値）は `Card`。
+pub fn rest_pos_setting(saved: Option<&str>) -> RestPos {
+    match saved {
+        Some("bottom") => RestPos::Bottom,
+        _ => RestPos::Card,
+    }
+}
+
 /// キーボードが画面の下からどれだけ食っているか（px）。箱の `bottom` に入れる値。
 ///
 /// `inner_h` は `window.innerHeight`、`vv_h` / `vv_top` は visual viewport の高さと上端。
@@ -11925,6 +11954,16 @@ mod tests {
             through_ui.exercise(bench).expect("種目").interval_sec,
             Some(MAX_INTERVAL_SEC)
         );
+    }
+
+    #[test]
+    fn rest_pos_setting_falls_back_to_card() {
+        assert_eq!(rest_pos_setting(None), RestPos::Card);
+        assert_eq!(rest_pos_setting(Some("bottom")), RestPos::Bottom);
+        assert_eq!(rest_pos_setting(Some("x")), RestPos::Card);
+        assert_eq!(rest_pos_setting(Some("BOTTOM")), RestPos::Card);
+        assert_eq!(RestPos::default().tag(), "card");
+        assert_eq!(RestPos::Bottom.tag(), "bottom");
     }
 
     // ── ± ボタンの幅（adr/ux/tap-clears-the-number-and-steps-above-the-field.md）──

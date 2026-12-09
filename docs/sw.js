@@ -1,5 +1,5 @@
-const CACHE = `fitness-memo-6a8bf4bdc6b90a33`;
-const SHELL = ["./fitness-memo-41b75e3d5b87bd1b.js","./fitness-memo-41b75e3d5b87bd1b_bg.wasm","./icons/icon-192.png","./icons/icon-32.png","./icons/icon-512.png","./icons/icon-maskable-512.png","./index.html","./manifest.webmanifest","./styles-50cccbef08296fdd.css",];
+const CACHE = `fitness-memo-ceb6984239fd84a9`;
+const SHELL = ["./fitness-memo-c218645cc6917f5a.js","./fitness-memo-c218645cc6917f5a_bg.wasm","./icons/icon-192.png","./icons/icon-32.png","./icons/icon-512.png","./icons/icon-maskable-512.png","./index.html","./manifest.webmanifest","./styles-d59a29628c1693f8.css",];
 
 self.addEventListener('install', e => e.waitUntil((async () => {
   const c = await caches.open(CACHE);

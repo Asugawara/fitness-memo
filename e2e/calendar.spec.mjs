@@ -534,7 +534,6 @@ test('選択日の入力欄に種目・セット・指標・体重・メモが�
   const card = await addExercise(page, 'ベンチプレス');
   await fillSet(card, 0, { weight: 60, reps: 10 });
 
-  await page.getByTestId('condition-toggle').click();
   await page.getByTestId('body-weight').fill('62.5');
   await page.getByTestId('condition-note').fill('絶好調');
 

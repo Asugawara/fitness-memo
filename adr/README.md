@@ -25,10 +25,11 @@ GitHub Pages の branch deploy は公開ディレクトリが `/` か `/docs` �
 | [ヘルプの図を `assets/` の SVG に置き `include_str!` + `inner_html` で挿す](architecture/help-figures-as-included-svg.md) | 採用（アプリ自身の画面のスクショは [マニュアルの図は `public/` に配信するスクリーンショットにし、`<img>` で参照する](architecture/manual-figures-as-served-screenshots.md) で別扱い） |
 | [グラフの座標計算を `chart_layout` に切り出してテスト可能にする](architecture/chart-layout-as-a-testable-module.md) | 採用 |
 | [ブラウザサポートは Safari を基準にし、polyfill を入れない](architecture/browser-support-policy.md) | 採用 |
-| [読み込みと操作は実測して、何も入れないと決めた](architecture/measure-before-optimizing-and-do-nothing.md) | 採用 |
+| [読み込みと操作は実測して、何も入れないと決めた](architecture/measure-before-optimizing-and-do-nothing.md) | 採用（LCP が wasm の到着に縛られている構造は [許諾文をコメントの外へ出して trunk の minify を解禁する](architecture/minify-with-licenses-outside-comments.md) で追記） |
 | [アイコンに lucide を採り、`assets/icons/*.svg` を `include_str!` で埋め込む](architecture/lucide-icons-as-included-svg.md) | 採用 |
 | [i18n crate を入れず、`src/i18n.rs` の struct + `const` 2 枚で文言を持つ](architecture/i18n-hand-rolled-string-table.md) | 採用 |
 | [マニュアルの図は `public/` に配信するスクリーンショットにし、`<img>` で参照する](architecture/manual-figures-as-served-screenshots.md) | 採用 |
+| [許諾文をコメントの外へ出して trunk の minify を解禁する](architecture/minify-with-licenses-outside-comments.md) | 採用 |
 
 ### data-model — データ構造と不変条件
 
@@ -131,6 +132,7 @@ GitHub Pages の branch deploy は公開ディレクトリが `/` か `/docs` �
 | [記録タブ: 種目を外す / メモを開閉 / 外す確認 で視界が飛ばないようにする](ux/viewport-after-card-height-changes.md) | 採用（[メモは種目カードのトグル 1 つで開き、閉じても薄字で残す](ux/exercise-and-set-notes-behind-one-toggle.md) 決定 4 の「開いた瞬間フッタが下がる」に対処） |
 | [記録タブの日付の横に開始–終了を薄字で出し、セットの時刻はメモを開いたときだけ出す](ux/day-time-span-in-the-header-and-set-times-behind-the-memo-toggle.md) | 採用 |
 | [新機能のお知らせは「利用者の便益になる機能」だけを書き、画面に現れるものには図を付ける](ux/whats-new-notes-are-user-facing-features-with-figures.md) | 採用（[新機能のお知らせバナーを画面最上段に置く](ux/whats-new-banner-above-the-screen.md) の `ReleaseNote` を `items` の形に改める） |
+| [体重・体調メモの欄は開閉なしで日付の下に常に出す](ux/condition-fields-always-visible.md) | 採用 |
 
 ### deploy — 配信とブランチ運用
 

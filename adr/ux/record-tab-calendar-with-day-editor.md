@@ -3,7 +3,7 @@
 - **状態**: 採用
 - **日付**: 2026-08-08
 - **カテゴリ**: ux
-- **関連**: [カレンダーの空日からも記録を追加できるようにする](calendar-add-from-empty-day.md)（改訂）, [トレ前情報とトレ中情報を排他表示にする](pre-workout-and-in-workout-exclusive.md)（置換）, [ルーターを使わずタブを enum signal で切り替える](../architecture/no-router-tab-enum-signal.md)
+- **関連**: [カレンダーの空日からも記録を追加できるようにする](calendar-add-from-empty-day.md)（改訂）, [トレ前情報とトレ中情報を排他表示にする](pre-workout-and-in-workout-exclusive.md)（置換）, [ルーターを使わずタブを enum signal で切り替える](../architecture/no-router-tab-enum-signal.md), [体重・体調メモの欄は開閉なしで日付の下に常に出す](condition-fields-always-visible.md)
 
 ## 背景
 

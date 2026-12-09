@@ -1084,7 +1084,7 @@ pub fn DayEditor() -> impl IntoView {
         }
 }
 
-/// 体重・体調メモの折りたたみ 1 行。
+/// 体重・体調メモの 1 行。開閉なしで常に出す（adr/ux/condition-fields-always-visible.md）。
 #[component]
 fn ConditionRow() -> impl IntoView {
     let db = use_db();
@@ -1104,7 +1104,6 @@ fn ConditionRow() -> impl IntoView {
             .unwrap_or_default()
     });
 
-    let open = RwSignal::new(!weight0.is_empty() || !note0.is_empty());
     let weight = RwSignal::new(weight0.clone());
     let note = RwSignal::new(note0.clone());
 
@@ -1134,54 +1133,39 @@ fn ConditionRow() -> impl IntoView {
 
     view! {
         <div class="condition" data-testid="condition">
-            <button
-                class="link-btn cond-toggle"
-                data-testid="condition-toggle"
-                on:click=move |_| open.update(|o| *o = !*o)
-            >
-                {move || if open.get() { t().day.condition_close } else { t().day.condition_open }}
-            </button>
-            {move || {
-                open
-                    .get()
-                    .then(|| {
-                        view! {
-                            <div class="cond-fields">
-                                <label>
-                                    {t().day.body_weight}
-                                    <input
-                                        type="text"
-                                        inputmode="decimal"
-                                        pattern="[0-9]*([.,][0-9]*)?"
-                                        value=weight0.clone()
-                                        data-testid="body-weight"
-                                        on:focusin=move |_| kb_focus(kb)
-                                        on:focusout=move |_| kb_blur(kb)
-                                        on:input=move |ev| {
-                                            weight.set(event_target_value(&ev));
-                                            commit();
-                                        }
-                                    />
-                                    <span class="unit">"kg"</span>
-                                </label>
-                                <label class="note">
-                                    {t().day.note}
-                                    <input
-                                        type="text"
-                                        value=note0.clone()
-                                        data-testid="condition-note"
-                                        on:focusin=move |_| kb_focus(kb)
-                                        on:focusout=move |_| kb_blur(kb)
-                                        on:input=move |ev| {
-                                            note.set(event_target_value(&ev));
-                                            commit();
-                                        }
-                                    />
-                                </label>
-                            </div>
+            <div class="cond-fields">
+                <label>
+                    {t().day.body_weight}
+                    <input
+                        type="text"
+                        inputmode="decimal"
+                        pattern="[0-9]*([.,][0-9]*)?"
+                        value=weight0
+                        data-testid="body-weight"
+                        on:focusin=move |_| kb_focus(kb)
+                        on:focusout=move |_| kb_blur(kb)
+                        on:input=move |ev| {
+                            weight.set(event_target_value(&ev));
+                            commit();
                         }
-                    })
-            }}
+                    />
+                    <span class="unit">"kg"</span>
+                </label>
+                <label class="note">
+                    {t().day.note}
+                    <input
+                        type="text"
+                        value=note0
+                        data-testid="condition-note"
+                        on:focusin=move |_| kb_focus(kb)
+                        on:focusout=move |_| kb_blur(kb)
+                        on:input=move |ev| {
+                            note.set(event_target_value(&ev));
+                            commit();
+                        }
+                    />
+                </label>
+            </div>
         </div>
     }
 }
@@ -1338,11 +1322,11 @@ fn ExerciseCard(
     let confirm_close = RwSignal::new(false);
     // メモ欄（種目メモ + 全セット行のメモ）を開いているか。
     //
-    // ★ **既定は常に閉。`ConditionRow` の「値があれば最初から開く」は継がない。**
-    //   あちらが自動で開くのは、閉じているとき値がまったく見えないから。こちらは
-    //   閉じたまま薄字で読めるので、その必要が消えている。継ぐと、一度メモを書いた種目が
-    //   永久に入力欄 N+1 本ぶん高いカードになり（3 セットで約 200px）、それが日をまたいで
-    //   復活する。コンディションは 1 日 1 個、種目カードは 1 日 5〜8 個なので効き方が違う。
+    // ★ **既定は常に閉。`ConditionRow` のように常時出すことはしない。**
+    //   `ConditionRow` は 1 日 1 行なので開閉ボタンごと無くした
+    //   （adr/ux/condition-fields-always-visible.md）。種目カードは閉じたまま薄字で
+    //   読めるうえ、開いたままにすると入力欄 N+1 本ぶん高いカードになり（3 セットで約
+    //   200px）、それが 1 日 5〜8 枚ぶん効く。
     //
     // ★ `storage::UiState` に入れない。あのキーの前提は「`Db` を参照しないフラグ」で、
     //   種目ごとの開閉は `ExerciseId` の集合 = `Db` 参照になり、種目を消すと dangling する。

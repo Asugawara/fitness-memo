@@ -455,14 +455,17 @@ test('5. セットが空のときだけ「前回をコピー」が出て、押�
 });
 
 test('6. 体重・体調メモを入力するとリロード後も残る', async ({ page }) => {
-  await page.getByTestId('condition-toggle').click();
+  // 押さずに出る（adr/ux/condition-fields-always-visible.md）
+  await expect(page.getByTestId('condition-toggle')).toHaveCount(0);
+  await expect(page.getByTestId('body-weight')).toBeVisible();
+  await expect(page.getByTestId('condition-note')).toBeVisible();
   await page.getByTestId('body-weight').fill('62.5');
   await page.getByTestId('condition-note').fill('絶好調');
 
   await flushToStorage(page);
   await page.reload();
 
-  // body_weight が非空で復元されれば ConditionRow は自動的に開いた状態で描画される
+  // 欄は常に出ているので、リロード後もそのまま値を読める
   await expect(page.getByTestId('body-weight')).toHaveValue('62.5');
   await expect(page.getByTestId('condition-note')).toHaveValue('絶好調');
 });

@@ -699,6 +699,15 @@ pub struct Progress {
     pub col_metric: &'static str,
     /// グラフに 1 点も無い
     pub chart_empty: &'static str,
+    /// 記録テーブルのページ送りの `aria-label`（ボタンは見た目が記号なので、ここだけが頼り）。
+    /// 範囲の表示（`1 – 10 / 全 37 件`）は [`Lang::records_range`] が作る。
+    pub pager: &'static str,
+    /// 1 ページの件数の選択欄のラベル（見えるラベル）
+    pub page_size: &'static str,
+    pub page_first: &'static str,
+    pub page_prev: &'static str,
+    pub page_next: &'static str,
+    pub page_last: &'static str,
 }
 
 const JA_PROGRESS: Progress = Progress {
@@ -729,6 +738,12 @@ const JA_PROGRESS: Progress = Progress {
     col_content: "内容",
     col_metric: "指標",
     chart_empty: "記録がありません",
+    pager: "記録のページ",
+    page_size: "表示件数",
+    page_first: "最初のページ",
+    page_prev: "前のページ",
+    page_next: "次のページ",
+    page_last: "最後のページ",
 };
 
 const EN_PROGRESS: Progress = Progress {
@@ -759,6 +774,12 @@ const EN_PROGRESS: Progress = Progress {
     col_content: "Sets",
     col_metric: "Metric",
     chart_empty: "No records",
+    pager: "Record pages",
+    page_size: "Per page",
+    page_first: "First page",
+    page_prev: "Previous page",
+    page_next: "Next page",
+    page_last: "Last page",
 };
 
 // ── views/routine.rs ────────────────────────────────────────────────────────
@@ -1809,6 +1830,21 @@ pub struct ReleaseNote {
 /// - **既存 id 1〜5 は基準より前のものなので触らない**（文言もフィールド割当も）
 pub const RELEASES: &[ReleaseNote] = &[
     ReleaseNote {
+        id: 10,
+        date: "2026-12-22",
+        items: &[ReleaseItem {
+            ja: "推移タブの記録の表をページで送れるようになりました。表の下の「表示件数」で 1 ページを 10・20・50 件から選べます。",
+            en: "The records table on the Progress tab now has pages. Choose 10, 20 or 50 rows with \"Per page\" below it.",
+            fig: Some(ReleaseFig {
+                id: "records-pager",
+                alt_ja: "表の下のページ送り",
+                alt_en: "Pager under the records table",
+                size_ja: (762, 314),
+                size_en: (762, 314),
+            }),
+        }],
+    },
+    ReleaseNote {
         id: 9,
         date: "2026-12-07",
         items: &[ReleaseItem {
@@ -2461,10 +2497,12 @@ impl Lang {
     }
 
     /// 記録テーブルの省略行。「他 {n} 件は表示していません」。
-    pub fn n_more_hidden(self, n: usize) -> String {
+    /// 記録テーブルの範囲表示。`from..=to` を出し、`total` 件中であることを添える。
+    /// 例: ja `1 – 10 / 全 37 件` / en `1 – 10 of 37`。
+    pub fn records_range(self, from: usize, to: usize, total: usize) -> String {
         match self {
-            Lang::Ja => format!("他 {n} 件は表示していません"),
-            Lang::En => format!("{n} more {} not shown", plural(n, "record", "records")),
+            Lang::Ja => format!("{from} – {to} / 全 {total} 件"),
+            Lang::En => format!("{from} – {to} of {total}"),
         }
     }
 

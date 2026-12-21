@@ -988,6 +988,66 @@ pub fn history_count(saved: Option<i64>) -> usize {
     n.clamp(1, MAX_HISTORY as i64) as usize
 }
 
+/// 推移タブの記録テーブルの 1 ページの件数の選択肢。
+pub const PAGE_SIZES: [usize; 3] = [10, 20, 50];
+
+/// 記録テーブルの 1 ページの既定の件数。
+pub const DEFAULT_PAGE_SIZE: usize = 10;
+
+/// ページ送りの窓。`start..end` が今のページに出す行の範囲（`records` の添字）。
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct PageWindow {
+    pub start: usize,
+    pub end: usize,
+    /// 今のページ（0 始まり）。最終ページを越えた指定は最終ページへ寄せる。
+    pub page: usize,
+    /// 総ページ数。記録が 0 件のときだけ 0。
+    pub pages: usize,
+}
+
+/// 全 `total` 件を `size` 件ずつに分けたときの、`page` 番目（0 始まり）の窓。
+///
+/// ★ `page` が最終ページを越えていたら最終ページに寄せる。件数を 50 に増やして
+///   3 ページ目にいた場合などで、空のページを出さないため。
+/// ★ `size` は 0 を 1 に上げる（0 除算を避けるための保険で、通常は `page_size` が 0 を返さない）。
+pub fn page_window(total: usize, page: usize, size: usize) -> PageWindow {
+    let size = size.max(1);
+    let pages = total.div_ceil(size);
+    if pages == 0 {
+        return PageWindow {
+            start: 0,
+            end: 0,
+            page: 0,
+            pages: 0,
+        };
+    }
+    let page = page.min(pages - 1);
+    let start = page * size;
+    let end = (start + size).min(total);
+    PageWindow {
+        start,
+        end,
+        page,
+        pages,
+    }
+}
+
+/// 保存値 → 実際に使う 1 ページの件数。**必ず `PAGE_SIZES` のどれかを返す。**
+///
+/// ★ `PAGE_SIZES` 以外（15 / 0 / 負 / 桁溢れ、未設定）はすべて既定（10）に倒す。
+///   `history_count` と同じく、`storage::UiState` の受け口が `Option<i64>` なのは
+///   手で編集された値でパースを落とさないため。丸めはここ（ホストのテストが届く側）でやる。
+pub fn page_size(saved: Option<i64>) -> usize {
+    match saved {
+        Some(n) => PAGE_SIZES
+            .iter()
+            .copied()
+            .find(|&s| i64::try_from(s).is_ok_and(|s| s == n))
+            .unwrap_or(DEFAULT_PAGE_SIZE),
+        None => DEFAULT_PAGE_SIZE,
+    }
+}
+
 /// ドロップセットの既定の落とし幅（%）。**メインセットから 20% 落とす。**
 ///
 /// 20 なのは、実際のドロップセットで最も普通な刻み（60 → 50 / 100 → 80）に当たるため。
@@ -5742,6 +5802,96 @@ mod tests {
         // 既定が下端 = 今までどおり「前回 1 件」で、増やすのは明示的な操作だけ
         assert_eq!(DEFAULT_HISTORY, 1);
         assert_eq!(MAX_HISTORY, 3, "5 件はカードが破裂するので 3 で止める");
+    }
+
+    #[test]
+    fn page_window_splits_the_rows_and_clamps_the_page() {
+        let w = |total, page, size| page_window(total, page, size);
+        assert_eq!(
+            w(0, 0, 10),
+            PageWindow {
+                start: 0,
+                end: 0,
+                page: 0,
+                pages: 0
+            }
+        );
+        assert_eq!(
+            w(9, 0, 10),
+            PageWindow {
+                start: 0,
+                end: 9,
+                page: 0,
+                pages: 1
+            }
+        );
+        assert_eq!(
+            w(10, 0, 10),
+            PageWindow {
+                start: 0,
+                end: 10,
+                page: 0,
+                pages: 1
+            }
+        );
+        assert_eq!(
+            w(11, 1, 10),
+            PageWindow {
+                start: 10,
+                end: 11,
+                page: 1,
+                pages: 2
+            }
+        );
+        assert_eq!(
+            w(37, 3, 10),
+            PageWindow {
+                start: 30,
+                end: 37,
+                page: 3,
+                pages: 4
+            }
+        );
+        // 最終ページを越えた指定は最終ページへ寄せる（件数を増やしたときの保険）
+        assert_eq!(
+            w(37, 9, 10),
+            PageWindow {
+                start: 30,
+                end: 37,
+                page: 3,
+                pages: 4
+            }
+        );
+        assert_eq!(
+            w(120, 2, 50),
+            PageWindow {
+                start: 100,
+                end: 120,
+                page: 2,
+                pages: 3
+            }
+        );
+        // size 0 は 1 に上げる（0 除算しない）
+        assert_eq!(
+            w(2, 1, 0),
+            PageWindow {
+                start: 1,
+                end: 2,
+                page: 1,
+                pages: 2
+            }
+        );
+    }
+
+    #[test]
+    fn page_size_accepts_only_the_listed_sizes() {
+        assert_eq!(page_size(None), 10, "未設定は 10");
+        for n in PAGE_SIZES {
+            assert_eq!(page_size(Some(n as i64)), n, "選択肢はそのまま");
+        }
+        for saved in [15, 0, -1, i64::MAX, i64::MIN, 9999] {
+            assert_eq!(page_size(Some(saved)), 10, "{saved} は既定へ");
+        }
     }
 
     // ── 並び替え ────────────────────────────────────────────────────────────

@@ -435,6 +435,13 @@ struct UiState {
     ///   丸めは `core::history_count`（ホストのテストが届く側）に任せる
     #[serde(default)]
     history: Option<i64>,
+    /// 推移タブの記録テーブルの 1 ページの件数。`None` は既定（`core::DEFAULT_PAGE_SIZE`）。
+    ///
+    /// ★ `Option<i64>` で持つ。`history` とまったく同じ理由で、`15` や `-1` のような
+    ///   選択肢の外の値（手で編集された / 将来の版が書いた）が入っても `UiState` 全体の
+    ///   パースは落とさない。丸めは `core::page_size`（ホストのテストが届く側）に任せる。
+    #[serde(default)]
+    progress_page_size: Option<i64>,
     /// ドロップセットの落とし幅（%）。`None` は既定（`core::DEFAULT_DROP_PCT`）。
     ///
     /// ★ 小数点以下 1 桁まで自由入力なので `f64` で受ける。丸めと `clamp` は
@@ -577,6 +584,22 @@ pub fn history_count() -> usize {
 pub fn save_history(n: usize) {
     update_ui(|u| {
         u.history = Some(n as i64);
+    });
+}
+
+/// 記録テーブルの 1 ページの件数。**必ず `core::PAGE_SIZES` のどれか**（未設定は既定）。
+///
+/// 読むのは推移タブのマウント時 1 回だけなので、コンテキストにはしない（`pick` の復元と同じ）。
+pub fn page_size() -> usize {
+    core::page_size(ui_state().progress_page_size)
+}
+
+/// 記録テーブルの 1 ページの件数を保存する。
+///
+/// クリックのたびに 1 回きりなので debounce しない（`save_history` と同じ）。
+pub fn save_page_size(n: usize) {
+    update_ui(|u| {
+        u.progress_page_size = Some(n as i64);
     });
 }
 

@@ -133,6 +133,7 @@ GitHub Pages の branch deploy は公開ディレクトリが `/` か `/docs` �
 | [記録タブの日付の横に開始–終了を薄字で出し、セットの時刻はメモを開いたときだけ出す](ux/day-time-span-in-the-header-and-set-times-behind-the-memo-toggle.md) | 採用 |
 | [新機能のお知らせは「利用者の便益になる機能」だけを書き、画面に現れるものには図を付ける](ux/whats-new-notes-are-user-facing-features-with-figures.md) | 採用（[新機能のお知らせバナーを画面最上段に置く](ux/whats-new-banner-above-the-screen.md) の `ReleaseNote` を `items` の形に改める） |
 | [体重・体調メモの欄は開閉なしで日付の下に常に出す](ux/condition-fields-always-visible.md) | 採用 |
+| [推移タブの記録テーブルを表示件数つきのページ送りにする](ux/progress-records-pager-with-rows-per-page.md) | 採用 |
 
 ### deploy — 配信とブランチ運用
 

@@ -39,12 +39,19 @@ async function seedPastLogs(page, entries) {
         const day = String(d.getDate()).padStart(2, '0');
         return `${d.getFullYear()}-${m}-${day}`;
       };
-      for (const { daysAgo, exerciseName, sets } of entries) {
+      for (const { daysAgo, exerciseName, sets, label } of entries) {
         const k = dateKey(daysAgo);
         const ex = db.exercises.find((e) => e.name === exerciseName);
         if (!ex) throw new Error(`preset exercise not found: ${exerciseName}`);
         const session = db.sessions[k] ?? { logs: [], body_weight: null, note: '' };
-        session.logs.push({ exercise_id: ex.id, sets, at: null });
+        const log = { exercise_id: ex.id, sets, at: null };
+        // ラベルは名前で引いて ID に直す（progress-label.spec.mjs と同じ形）
+        if (label !== undefined) {
+          const l = (ex.labels ?? []).find((x) => x.name === label);
+          if (!l) throw new Error(`label not found on ${exerciseName}: ${label}`);
+          log.label = l.id;
+        }
+        session.logs.push(log);
         db.sessions[k] = session;
       }
       localStorage.setItem(key, JSON.stringify(db));
@@ -213,5 +220,143 @@ test('知らない保存値（15 / -1 / 9999）は 10 件に倒れ、lang を巻
     await expectPage(page, /^1 – 10 of 23$/, 10);
     // 次のループのために英語のまま
   }
+});
+
+// ── 2 ページ目での操作（ラベル・種目） ──────────────────────────────────────────
+
+/** ベンチプレスの胸に、ラベル H を 1 つ定義して記録タブへ戻る（progress-label.spec.mjs の形）。 */
+async function defineBenchLabelH(page) {
+  await blurActive(page);
+  await page.getByTestId('tab-settings').click();
+  const back = page.getByTestId('settings-back');
+  if (await back.isVisible()) await back.click();
+  await page.getByTestId('settings-row-exercises').click();
+  const item = page.getByTestId('group-item').filter({
+    has: page.getByTestId('group-name').filter({ hasText: exactText('胸') }),
+  });
+  const toggle = item.getByTestId('group-toggle');
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  await item.getByTestId('exercise-name').filter({ hasText: exactText('ベンチプレス') }).click();
+  const sheet = page.getByTestId('settings-sheet');
+  await expect(sheet).toBeVisible();
+  // ★ on:change 書き込みなので fill だけでは足りない。blur まで通す
+  await sheet.getByTestId('label-add').click();
+  const input = sheet.getByTestId('label-name').nth(0);
+  await input.fill('H');
+  await input.blur();
+  await expect(sheet.getByTestId('label-name')).toHaveCount(1);
+  await blurActive(page);
+  await page.getByTestId('settings-sheet-close').click();
+  await expect(page.getByTestId('settings-sheet')).toBeHidden();
+  await page.getByTestId('tab-record').click();
+  await expect(page.getByTestId('screen-record')).toBeVisible();
+}
+
+function exactText(s) {
+  return new RegExp(`^${s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
+}
+
+async function blurActive(page) {
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  });
+}
+
+test('2 ページ目でラベルのチップを押すと 1 ページ目へ戻る', async ({ page }) => {
+  await defineBenchLabelH(page);
+  // 23 件すべてに H を付ける（チップを押すと 23 件のまま、ページだけが 1 に戻る）
+  const entries = [];
+  for (let d = 0; d <= 22; d++) {
+    entries.push({ daysAgo: d, exerciseName: 'ベンチプレス', label: 'H', sets: [{ weight: 100 - d, reps: 5 }] });
+  }
+  await seedPastLogs(page, entries);
+  await openProgress(page);
+
+  await page.getByTestId('records-next').click();
+  await expectPage(page, /^11 – 20 \/ 全 23 件$/, 10);
+
+  await page.getByTestId('progress-label-chip').filter({ hasText: exactText('H') }).click();
+  await expect(range(page)).toHaveText(/^1 – /);
+});
+
+test('2 ページ目で種目を変えて戻すと 1 ページ目に戻っている', async ({ page }) => {
+  const entries = [];
+  for (let d = 0; d <= 22; d++) {
+    entries.push({ daysAgo: d, exerciseName: 'ベンチプレス', sets: [{ weight: 100 - d, reps: 5 }] });
+  }
+  // 別の種目にも 1 件入れておく（種目を切り替えるための相手）
+  entries.push({ daysAgo: 0, exerciseName: 'プッシュアップ', sets: [{ weight: 0, reps: 20 }] });
+  await seedPastLogs(page, entries);
+  await openProgress(page);
+
+  await page.getByTestId('records-next').click();
+  await expectPage(page, /^11 – 20 \/ 全 23 件$/, 10);
+
+  await page.getByTestId('exercise-select').selectOption({ label: 'プッシュアップ' });
+  await expectPage(page, /^1 – 1 \/ 全 1 件$/, 1);
+
+  await page.getByTestId('exercise-select').selectOption({ label: 'ベンチプレス' });
+  await expectPage(page, /^1 – 10 \/ 全 23 件$/, 10);
+});
+
+// ── スクロール ──────────────────────────────────────────────────────────────
+//
+// ★ 表の上端 `#progress-records` は `scroll-margin-top` を持つ（画面上端から 12px）。
+//   送った後は新しいページの先頭が 0〜16px に出ること。見えているときは動かないこと。
+
+test('表の上端が画面の上へ隠れた状態で送ると、表の上端を画面上端へ戻す', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 600 });
+  // ★ 10 件の表は約 376px で 600px の画面に収まり、上端は隠れない（ページ末尾で止まる）。
+  //   20 件にすると表が約 750px になり、› を画面に入れたとき上端だけが画面の上へ出る。
+  //   送った先も 20 件で残るよう、45 件入れる（23 件だと送った先が短く、上端を画面上端まで
+  //   持ち上げられない — ページ末尾で止まる）
+  const entries = [];
+  for (let d = 0; d <= 44; d++) {
+    entries.push({ daysAgo: d, exerciseName: 'ベンチプレス', sets: [{ weight: 100 - d, reps: 5 }] });
+  }
+  await seedPastLogs(page, entries);
+  await openProgress(page);
+  await page.getByTestId('records-size').selectOption('20');
+  await expectPage(page, /^1 – 20 \/ 全 45 件$/, 20);
+
+  const next = page.getByTestId('records-next');
+  const table = page.locator('#progress-records');
+  await next.scrollIntoViewIfNeeded();
+  expect((await table.boundingBox()).y, '送る前に表の上端が画面の上へ隠れていない').toBeLessThan(0);
+  const btn = await next.boundingBox();
+  expect(btn.y + btn.height, '› が画面の外へ出た').toBeLessThanOrEqual(600);
+
+  await next.click();
+  // 次のフレームで scroll_to_id が走るまで待つ
+  await expect
+    .poll(async () => (await table.boundingBox()).y, { message: '表の上端が画面上端へ戻らない' })
+    .toBeGreaterThanOrEqual(0);
+  const y = (await table.boundingBox()).y;
+  expect(y, `表の上端の y（0〜16 を期待）: ${y}`).toBeLessThanOrEqual(16);
+  await expectPage(page, /^21 – 40 \/ 全 45 件$/, 20);
+});
+
+test('ページ先頭のまま表の上端が見えているときは、送ってもスクロールしない', async ({ page }) => {
+  // ★ 表の上端と「›」の両方が、スクロールせずに画面へ入る高さにする。
+  //   ボタンが画面外だと click が自動で scrollIntoView してしまい、この判定が意味を失う
+  await page.setViewportSize({ width: 390, height: 1400 });
+  await seedBench23(page);
+  await openProgress(page);
+
+  const table = page.locator('#progress-records');
+  const next = page.getByTestId('records-next');
+  const top = (await table.boundingBox()).y;
+  expect(top, '送る前に表の上端が画面に見えていない').toBeGreaterThanOrEqual(0);
+  const btn = await next.boundingBox();
+  expect(btn.y + btn.height, '› が画面の外にある').toBeLessThanOrEqual(1400);
+
+  const before = await page.evaluate(() => window.scrollY);
+  expect(before, 'ページ先頭から始まっていない').toBe(0);
+
+  await next.click();
+  await expectPage(page, /^11 – 20 \/ 全 23 件$/, 10);
+  // 次のフレームまで待ってから見る（scroll_to_id は rAF で走る）
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  expect(await page.evaluate(() => window.scrollY)).toBe(before);
 });
 

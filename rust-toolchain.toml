@@ -1,3 +1,7 @@
+# ★ "stable" ではなく版を固定する。stable だと新しい clippy の警告で、無関係な PR の CI が
+#   ある日突然落ちる。PR の検証と release の公開ビルドも同じ版に揃う。上げるときは
+#   この 1 行だけを変える（手元は rustup が自動で取得する）
 [toolchain]
-channel = "stable"
+channel = "1.97.1"
+components = ["rustfmt", "clippy"]
 targets = ["wasm32-unknown-unknown"]

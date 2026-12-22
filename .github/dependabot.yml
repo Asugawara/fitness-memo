@@ -1,0 +1,12 @@
+# アクションはコミット SHA で固定してあるので、更新は Dependabot に任せる。
+# Playwright は上げると図を全部撮り直すことになるので npm は対象にしない
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    # build-site（composite action）の中の uses も更新対象にする
+    directories: ["/", "/.github/actions/*"]
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

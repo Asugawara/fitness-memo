@@ -1,0 +1,141 @@
+# main への PR の検証。重い検証（WebKit / Pixel 7 / 図のずれ）はここだけで走らせ、
+# release への公開（release.yml）では繰り返さない。protect-main が ci-ok を必須にするので、
+# main の中身は必ずここを通ったものになる。
+name: ci
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DIST_DIR: dist-release
+  E2E_BASE: /fitness-memo/
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # pre-commit と同じ引数。docs/ が PR に混ざっていないかも見る
+      - name: docs/ の混入を拒否
+        run: |
+          if git ls-tree -d --name-only HEAD | grep -qx docs; then
+            echo "::error::docs/ は release 専用です。main に入れないでください"
+            exit 1
+          fi
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --target wasm32-unknown-unknown --all-features -- -D warnings
+      - run: cargo test
+
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/build-site
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site
+          path: dist-release
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3
+
+  e2e:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: chromium + harness
+            project1: chromium
+            project2: harness
+            browser: chromium
+          - name: iPhone 15 Pro
+            project1: iPhone 15 Pro
+            browser: webkit
+          - name: Pixel 7
+            project1: Pixel 7
+            browser: chromium
+    name: e2e (${{ matrix.name }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site
+          path: dist-release
+      - run: npm ci
+      # 使うブラウザだけを入れる（--with-deps で OS 側の依存も入る）
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Playwright
+        env:
+          CI: "1"
+          P1: ${{ matrix.project1 }}
+          P2: ${{ matrix.project2 }}
+        # project 名に空白があるので引用符で渡す。P2 が空なら 2 つ目は付けない
+        run: npx playwright test --project="$P1" ${P2:+--project="$P2"}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: playwright-${{ strategy.job-index }}
+          path: |
+            playwright-report
+            test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
+  shots:
+    needs: build
+    # 図は macOS のフォントで撮っているので Linux ではバイト一致しない
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site
+          path: dist-release
+      - run: npm ci
+      - run: npx playwright install chromium
+      - run: node scripts/shots.mjs --check
+
+  # 必須チェックはこれ 1 つ。needs の結果が 1 つでも success 以外（skipped / cancelled を含む）なら落とす
+  ci-ok:
+    if: always()
+    needs: [check, build, e2e, shots]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: needs の結果を確認
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS"
+          echo "$NEEDS" | jq -e 'all(.[]; .result == "success")' >/dev/null

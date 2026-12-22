@@ -1,0 +1,38 @@
+name: build-site
+description: 本番（GitHub Pages）と同じパス構成で release ビルドする。PR の検証と release の公開が必ずこれを通る
+runs:
+  using: composite
+  steps:
+    # ★ 手元の .cargo/config.toml は /Users/a14628 専用なので CI では効かない。
+    #   RUSTFLAGS を渡すと config の rustflags は無視される（置き換わる）ので、
+    #   registry / rustup / ホームの 3 つをここで改めて渡す
+    - name: trunk をインストール
+      uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+      with:
+        tool: trunk@0.21.14
+
+    - name: Rust のキャッシュ
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+    - name: trunk build --release
+      shell: bash
+      env:
+        RUSTFLAGS: >-
+          --remap-path-prefix=/home/runner/.cargo/registry=/cargo/registry
+          --remap-path-prefix=/home/runner/.rustup=/rustup
+          --remap-path-prefix=/home/runner=/home
+      run: trunk build --release --locked --public-url /fitness-memo/ --dist dist-release
+
+    # --public-url が効いていないビルドを公開すると全アセットが 404 になる。
+    # wasm にパスが埋まると、実行環境のユーザー名とディレクトリ構成が世界に見える
+    - name: 成果物の確認
+      shell: bash
+      run: |
+        test -f dist-release/index.html
+        grep -q '/fitness-memo/' dist-release/index.html
+        for f in dist-release/*.wasm; do
+          if grep -aq -e '/Users/' -e '/home/runner' "$f"; then
+            echo "::error::$f にビルド環境のパスが埋まっています"
+            exit 1
+          fi
+        done

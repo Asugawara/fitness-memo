@@ -337,6 +337,9 @@ const WN_FIGS = [
   //   左右と下の pad は 0（足すとビューポートをはみ出す）
   { id: 'rest-bottom', pad: { top: 8, right: 0, bottom: 0, left: 0 }, scroll: false, setup: setupRestBottom, teardown: teardownRestBottom },
   { id: 'cardio-card', pad: 8, setup: setupCardio },
+  // ★ id 10（記録テーブルのページ送り）。何も押さない（db も UI 状態も汚さない）。
+  //   既定の対象（ベンチプレス・3M）のままの表の末尾と、その下のページ送りを 1 枚に写す
+  { id: 'records-pager', pad: 8, setup: setupRecordsPager },
 ];
 
 /**
@@ -1061,6 +1064,21 @@ async function setupStepper(page, { ids }) {
   await box.waitFor({ state: 'visible' });
   await settle(page);
   return [box, row];
+}
+
+/**
+ * 新機能のお知らせ id 10 の図。被写体は**推移タブの記録テーブルの末尾の行**と、その下の
+ * ページ送り（表示件数 + 範囲 + « ‹ › »）。
+ *
+ * ★ 何も押さない。既定の対象（ベンチプレス・3M）のまま撮る。ページ送りは行数に関係なく
+ *   出るので、件数の多寡で図が変わらない。
+ */
+async function setupRecordsPager(page) {
+  await gotoTab(page, 'tab-progress', 'screen-progress');
+  const rows = page.getByTestId('record-row');
+  await rows.last().waitFor({ state: 'visible' });
+  await settle(page);
+  return [rows.last(), page.getByTestId('records-pager')];
 }
 
 /**

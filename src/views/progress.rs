@@ -9,14 +9,12 @@ use crate::model::{Db, ExerciseId, GroupId, Label, LabelId};
 use crate::storage;
 
 use super::chart::Chart;
+use super::icon::{self, icon};
 use super::{
-    cur_lang, ex_name, fmt_date, fmt_metric, fmt_set, fmt_value, grp_name, t, use_dates, use_db,
-    use_drops, use_weight_lines,
+    cur_lang, ex_name, fmt_date, fmt_metric, fmt_set, fmt_value, grp_name, scroll_to_id, t,
+    use_dates, use_db, use_drops, use_weight_lines, viewport_top,
 };
 use crate::i18n::Lang;
-
-/// 記録テーブルの表示上限。超えた分は件数を明示して省く（黙って切らない）。
-const MAX_ROWS: usize = 100;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Period {
@@ -231,6 +229,13 @@ pub fn Progress() -> impl IntoView {
     //   対象（`pick`）のような「どこを見ているか」ではない。保存すると、次に開いた
     //   とき記録があるのにグラフが空、という行き止まりを作れる
     let label_sel: RwSignal<Option<LabelId>> = RwSignal::new(None);
+    // 記録テーブルのページ送り（adr/ux/progress-records-pager-with-rows-per-page.md）。
+    //
+    // ★ `size` は端末に残す（`UiState::progress_page_size`）。`page` は残さない — 指標・期間・
+    //   ラベルと同じ「今の見方」で、次に開いたとき 3 ページ目から始まると行き止まりになる。
+    //   `page` を 0 に戻す操作は `commit` と期間・ラベルのクリックに置く（指標では戻さない）
+    let size = RwSignal::new(storage::page_size());
+    let page = RwSignal::new(0usize);
 
     // ★ **部位と種目を組で 1 回だけ set する唯一の経路。** 不変条件は `core::Pick` が
     //   持ち、ここは保存とシグナル更新に徹する。シグナルを 2 本に分けて `Effect` で
@@ -246,6 +251,9 @@ pub fn Progress() -> impl IntoView {
         if p.exercise != pick.get_untracked().exercise {
             label_sel.set(None);
         }
+        // 対象が変わったら 1 ページ目から。2 ページ目にいたまま別の種目へ移ると、
+        // 新しい種目の記録が 0 件のページを見せることになる
+        page.set(0);
         storage::save_progress_pick(p);
         pick.set(p);
     };
@@ -516,13 +524,22 @@ pub fn Progress() -> impl IntoView {
         })
     });
 
+    // 記録テーブルの窓。`records` を 1 回数えて、今のページの範囲を決める。
+    // ★ `page` が最終ページを越えていれば `core::page_window` が最終ページへ寄せる
+    let total = Memo::new(move |_| records.with(Vec::len));
+    let window = Memo::new(move |_| core::page_window(total.get(), page.get(), size.get()));
+    let records_empty = Memo::new(move |_| total.get() == 0);
+
     let period_button = move |p: Period, label: &'static str| {
         view! {
             <button
                 class="seg-btn"
                 class:active=move || period.get() == p
                 data-testid="period-btn"
-                on:click=move |_| period.set(p)
+                on:click=move |_| {
+                    period.set(p);
+                    page.set(0);
+                }
             >
                 {label}
             </button>
@@ -643,9 +660,11 @@ pub fn Progress() -> impl IntoView {
                     </div>
                 </dl>
 
+                // 記録テーブルとページ送り。外側は「記録が空か」で分けるだけ（`records_empty`
+                // が変わったときだけ作り直す）。表の行は `window` を読む内側だけで差し替え、
+                // ページ送りのボタンと select は作り直さない（キーボードで › を連打できる）
                 {move || {
-                    let rows = records.get();
-                    if rows.is_empty() {
+                    if records_empty.get() {
                         // 理由が違うので文言も分ける（上の `chart-metric-empty` と同じ規則）
                         let note = if filter.get() == LabelFilter::Any {
                             t.progress.empty_period
@@ -657,11 +676,17 @@ pub fn Progress() -> impl IntoView {
                         }
                             .into_any();
                     }
-                    let total = rows.len();
-                    let shown: Vec<_> = rows.into_iter().take(MAX_ROWS).collect();
-                    let hidden = total.saturating_sub(shown.len());
+                    // 押す直前に表の上端が画面の上へ隠れていたか。隠れていたときだけ、
+                    // ページを変えたあと表の上端へ戻す（見えていれば 1px も動かさない）
+                    let page_to = move |to: usize| {
+                        let off = viewport_top("progress-records").is_some_and(|y| y < 0.0);
+                        page.set(to);
+                        if off {
+                            scroll_to_id("progress-records".into());
+                        }
+                    };
                     view! {
-                        <table class="records" data-testid="records">
+                        <table class="records" id="progress-records" data-testid="records">
                             <thead>
                                 <tr>
                                     <th>{t.progress.col_date}</th>
@@ -670,32 +695,131 @@ pub fn Progress() -> impl IntoView {
                                 </tr>
                             </thead>
                             <tbody>
-                                {shown
-                                    .into_iter()
-                                    .map(|(date, detail, metric)| {
-                                        view! {
-                                            <tr data-testid="record-row">
-                                                <td class="rec-date">{fmt_date(date, cur_lang())}</td>
-                                                <td class="rec-detail">{detail}</td>
-                                                <td class="rec-metric">{metric}</td>
-                                            </tr>
-                                        }
-                                    })
-                                    .collect::<Vec<_>>()}
+                                {move || {
+                                    let w = window.get();
+                                    records
+                                        .with(|rows| {
+                                            // 範囲外（記録が減った直後の一瞬）は空にする
+                                            rows.get(w.start..w.end)
+                                                .unwrap_or_default()
+                                                .iter()
+                                                .cloned()
+                                                .map(|(date, detail, metric)| {
+                                                    view! {
+                                                        <tr data-testid="record-row">
+                                                            <td class="rec-date">{fmt_date(date, cur_lang())}</td>
+                                                            <td class="rec-detail">{detail}</td>
+                                                            <td class="rec-metric">{metric}</td>
+                                                        </tr>
+                                                    }
+                                                })
+                                                .collect::<Vec<_>>()
+                                        })
+                                }}
                             </tbody>
-                            {(hidden > 0)
-                                .then(|| {
-                                    view! {
-                                        <tfoot>
-                                            <tr>
-                                                <td colspan="3" class="muted">
-                                                    {cur_lang().n_more_hidden(hidden)}
-                                                </td>
-                                            </tr>
-                                        </tfoot>
-                                    }
-                                })}
                         </table>
+
+                        <nav class="pager" aria-label=t.progress.pager data-testid="records-pager">
+                            <label class="pager-size">
+                                {t.progress.page_size}
+                                <select
+                                    class="target-select pager-size-select"
+                                    data-testid="records-size"
+                                    on:change=move |ev| {
+                                        let Ok(n) = event_target_value(&ev).parse::<usize>() else {
+                                            return;
+                                        };
+                                        if n == size.get_untracked() {
+                                            return;
+                                        }
+                                        storage::save_page_size(n);
+                                        // 今のページの先頭行を含むページへ移る（21–30 を見ていて
+                                        // 20 件にすると 21–40）。1 ページ目へ戻さない
+                                        let start = window.get_untracked().start;
+                                        let off = viewport_top("progress-records")
+                                            .is_some_and(|y| y < 0.0);
+                                        page.set(start / n);
+                                        size.set(n);
+                                        if off {
+                                            scroll_to_id("progress-records".into());
+                                        }
+                                    }
+                                >
+                                    {core::PAGE_SIZES
+                                        .into_iter()
+                                        .map(|n| {
+                                            view! {
+                                                <option
+                                                    value=n.to_string()
+                                                    prop:selected=move || size.get() == n
+                                                >
+                                                    {n.to_string()}
+                                                </option>
+                                            }
+                                        })
+                                        .collect::<Vec<_>>()}
+                                </select>
+                            </label>
+                            <span class="pager-range" aria-live="polite" data-testid="records-range">
+                                {move || {
+                                    let w = window.get();
+                                    cur_lang().records_range(w.start + 1, w.end, total.get())
+                                }}
+                            </span>
+                            <div class="pager-btns">
+                                <button
+                                    class="pager-btn"
+                                    aria-label=t.progress.page_first
+                                    data-testid="records-first"
+                                    disabled=move || window.get().page == 0
+                                    on:click=move |_| page_to(0)
+                                >
+                                    {icon(icon::CHEVRONS_LEFT)}
+                                </button>
+                                <button
+                                    class="pager-btn"
+                                    aria-label=t.progress.page_prev
+                                    data-testid="records-prev"
+                                    disabled=move || window.get().page == 0
+                                    on:click=move |_| {
+                                        let w = window.get_untracked();
+                                        page_to(w.page.saturating_sub(1));
+                                    }
+                                >
+                                    {icon(icon::CHEVRON_LEFT)}
+                                </button>
+                                <button
+                                    class="pager-btn"
+                                    aria-label=t.progress.page_next
+                                    data-testid="records-next"
+                                    disabled=move || {
+                                        let w = window.get();
+                                        w.page + 1 >= w.pages
+                                    }
+                                    on:click=move |_| {
+                                        let w = window.get_untracked();
+                                        page_to((w.page + 1).min(w.pages.saturating_sub(1)));
+                                    }
+                                >
+                                    {icon(icon::CHEVRON_RIGHT)}
+                                </button>
+                                <button
+                                    class="pager-btn"
+                                    aria-label=t.progress.page_last
+                                    data-testid="records-last"
+                                    disabled=move || {
+                                        let w = window.get();
+                                        w.page + 1 >= w.pages
+                                    }
+                                    on:click=move |_| {
+                                        let w = window.get_untracked();
+                                        page_to(w.pages.saturating_sub(1));
+                                    }
+                                >
+                                    {icon(icon::CHEVRONS_RIGHT)}
+                                </button>
+                            </div>
+                        </nav>
                     }
                         .into_any()
                 }}
@@ -863,7 +987,10 @@ pub fn Progress() -> impl IntoView {
                                         }
                                         data-testid="progress-label-chip"
                                         data-label-any="true"
-                                        on:click=move |_| label_sel.set(None)
+                                        on:click=move |_| {
+                                            label_sel.set(None);
+                                            page.set(0);
+                                        }
                                     >
                                         <span class="dot" style="--dot: var(--accent)"></span>
                                         {t.progress.all_labels}
@@ -892,7 +1019,10 @@ pub fn Progress() -> impl IntoView {
                                                             .to_string()
                                                     }
                                                     data-testid="progress-label-chip"
-                                                    on:click=move |_| label_sel.set(Some(id))
+                                                    on:click=move |_| {
+                                                        label_sel.set(Some(id));
+                                                        page.set(0);
+                                                    }
                                                 >
                                                     <span class="dot" style=dot></span>
                                                     {l.name.clone()}

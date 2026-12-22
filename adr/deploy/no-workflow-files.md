@@ -1,6 +1,6 @@
 # ワークフローファイルを書かない（ただし Actions 機能は無効化しない）
 
-- **状態**: 採用
+- **状態**: 置換済み → [CI と公開を GitHub Actions で行う（main への PR で重い検証、release への merge で公開）](ci-and-deploy-in-github-actions.md)
 - **日付**: 2026-08-08
 - **カテゴリ**: deploy
 - **関連**: [GitHub Pages の branch deploy（`release` / `docs`）を使う](github-pages-branch-deploy.md), [CI を `.githooks/pre-commit` で回す](ci-in-pre-commit.md)

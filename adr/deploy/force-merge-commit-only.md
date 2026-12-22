@@ -3,7 +3,10 @@
 - **状態**: 採用
 - **日付**: 2026-08-08
 - **カテゴリ**: deploy
-- **関連**: [GitHub Pages の branch deploy（`release` / `docs`）を使う](github-pages-branch-deploy.md), [`release` を `main` から派生させ orphan 運用にしない](release-branch-from-main.md)
+- **関連**: [GitHub Pages の branch deploy（`release` / `docs`）を使う](github-pages-branch-deploy.md), [`release` を `main` から派生させ orphan 運用にしない](release-branch-from-main.md), [CI と公開を GitHub Actions で行う](ci-and-deploy-in-github-actions.md)
+
+> **追記（2026-12-22）**
+> - `.github/workflows/release.yml` が `HEAD^2`（merge コミットの 2 番目の親）を見て、マージ元が `origin/main` の履歴にあることを確かめる。そのため merge コミット限定は引き続き必要。squash / rebase でマージすると、release.yml は公開を拒否する。
 
 ## 背景
 

@@ -3,7 +3,12 @@
 - **状態**: 採用
 - **日付**: 2026-08-08
 - **カテゴリ**: deploy
-- **関連**: [GitHub Pages の branch deploy（`release` / `docs`）を使う](github-pages-branch-deploy.md), [マージ方式を merge コミットのみに固定する](force-merge-commit-only.md)
+- **関連**: [GitHub Pages の branch deploy（`release` / `docs`）を使う](github-pages-branch-deploy.md), [マージ方式を merge コミットのみに固定する](force-merge-commit-only.md), [CI と公開を GitHub Actions で行う](ci-and-deploy-in-github-actions.md)
+
+> **追記（2026-12-22）**
+> - `release` は残り、`release` へのマージが公開になるのも同じ。ただし配信するのは `docs/` ではなく、`.github/workflows/release.yml` がビルドした成果物になった。
+> - `docs/` は作り直さなくなった。`scripts/release.sh` は `origin/main` を `release-<日時>` ブランチとして push し、`release` への PR を作るだけになった。`docs/` は最後に手動で公開した版のまま、配信元を戻すときのために残してある。
+> - merge コミットで取り込む理由は同じ。`release.yml` が `HEAD^2` を見て「マージ元が main の履歴にあること」を確かめるので、通常の merge コミットであることが公開の前提になる。
 
 ## 背景
 

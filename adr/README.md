@@ -4,7 +4,7 @@
 
 ## なぜ `docs/` ではなく `adr/` なのか
 
-GitHub Pages の branch deploy は公開ディレクトリが `/` か `/docs` の2択しかなく、本プロジェクトは `release` ブランチの `/docs` をビルド成果物の配信元にしている。`scripts/release.sh` は毎回 `rm -rf docs` で作り直し、`.githooks/pre-commit` は `main` への `docs/` コミットを拒否する（これが無いと2回目以降のマージが modify/delete で停止する）。したがって `docs/` に文書を置くとデプロイ機構と衝突する。詳細は [GitHub Pages の branch deploy（`release` / `docs`）を使う](deploy/github-pages-branch-deploy.md) と [ADR を `adr/` にカテゴリ別で置く](process/adr-in-adr-directory.md)。
+GitHub Pages の branch deploy は公開ディレクトリが `/` か `/docs` の2択しかなく、GitHub Actions に移す前は `release` ブランチの `/docs` をビルド成果物の配信元にしていた。今は `release.yml` の成果物を配信しているが、配信元を戻せるように、最後に手動で公開した版の `docs/` を `release` に残してある。`main` への `docs/` コミットは `.githooks/pre-commit`・`ci.yml`・`release.sh` の 3 箇所で拒否する（これが無いと2回目以降のマージが modify/delete で停止する）。したがって `docs/` には今も文書を置けない。詳細は [CI と公開を GitHub Actions で行う](deploy/ci-and-deploy-in-github-actions.md)、[GitHub Pages の branch deploy（`release` / `docs`）を使う](deploy/github-pages-branch-deploy.md)、[ADR を `adr/` にカテゴリ別で置く](process/adr-in-adr-directory.md)。
 
 ## フォーマット
 
@@ -140,12 +140,13 @@ GitHub Pages の branch deploy は公開ディレクトリが `/` か `/docs` �
 
 | タイトル | 状態 |
 |---|---|
-| [GitHub Pages の branch deploy（`release` / `docs`）を使う](deploy/github-pages-branch-deploy.md) | 採用 |
-| [ワークフローファイルを書かない（Actions 機能は無効化しない）](deploy/no-workflow-files.md) | 採用 |
-| [`release` を `main` から派生させ orphan 運用にしない](deploy/release-branch-from-main.md) | 採用 |
-| [マージ方式を merge コミットのみに固定する](deploy/force-merge-commit-only.md) | 採用 |
-| [CI を `.githooks/pre-commit` で回す](deploy/ci-in-pre-commit.md) | 採用 |
-| [UI 関連パスを触ったコミットでだけスクリーンショットを撮り直す](deploy/screenshots-in-pre-commit-on-ui-paths.md) | 採用 |
+| [GitHub Pages の branch deploy（`release` / `docs`）を使う](deploy/github-pages-branch-deploy.md) | 置換済み → [CI と公開を GitHub Actions で行う](deploy/ci-and-deploy-in-github-actions.md) |
+| [ワークフローファイルを書かない（Actions 機能は無効化しない）](deploy/no-workflow-files.md) | 置換済み → [CI と公開を GitHub Actions で行う](deploy/ci-and-deploy-in-github-actions.md) |
+| [CI と公開を GitHub Actions で行う（main への PR で重い検証、release への merge で公開）](deploy/ci-and-deploy-in-github-actions.md) | 採用 |
+| [`release` を `main` から派生させ orphan 運用にしない](deploy/release-branch-from-main.md) | 採用（2026-12-22 に追記） |
+| [マージ方式を merge コミットのみに固定する](deploy/force-merge-commit-only.md) | 採用（2026-12-22 に追記） |
+| [CI を `.githooks/pre-commit` で回す](deploy/ci-in-pre-commit.md) | 採用（2026-12-22 に追記） |
+| [UI 関連パスを触ったコミットでだけスクリーンショットを撮り直す](deploy/screenshots-in-pre-commit-on-ui-paths.md) | 採用（図のずれ検査は 2026-12-22 に `.githooks/pre-push` へ移した） |
 
 ### seo — 検索エンジンと SNS への見え方
 

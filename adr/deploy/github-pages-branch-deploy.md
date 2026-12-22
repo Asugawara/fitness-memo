@@ -1,6 +1,6 @@
 # GitHub Pages の branch deploy（`release` / `docs`）を使う
 
-- **状態**: 採用
+- **状態**: 置換済み → [CI と公開を GitHub Actions で行う（main への PR で重い検証、release への merge で公開）](ci-and-deploy-in-github-actions.md)
 - **日付**: 2026-08-08
 - **カテゴリ**: deploy
 - **関連**: [ワークフローファイルを書かない（ただし Actions 機能は無効化しない）](no-workflow-files.md), [`release` を `main` から派生させ orphan 運用にしない](release-branch-from-main.md), [マージ方式を merge コミットのみに固定する](force-merge-commit-only.md)

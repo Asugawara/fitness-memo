@@ -11,7 +11,7 @@
 //
 // 環境変数は scripts/static-server.mjs と同名同義にしてある:
 //   SHOT_PORT … 撮影用サーバのポート（既定 4274）
-//   DIST_DIR  … 配信するディレクトリ名（既定 dist。release.sh の dist-release 用）
+//   DIST_DIR  … 配信するディレクトリ名（既定 dist。CI と release.yml の dist-release 用）
 //   E2E_BASE  … 配信のベースパス（既定 /。Pages 相当は /fitness-memo/）
 //
 // ★ 手で撮らないのは、撮り直しのたびに端末・データ・テーマがばらつくから。
@@ -1557,7 +1557,7 @@ try {
   //
   // ★ **pre-commit はここを 1 秒も払わない。** `--only=manual` では `wantReadme` が
   //   偽なので、この直列化が効くのは全枚数撮影と `--check` のときだけ。
-  //   決定性は `release.sh` の `--check` が hard gate なので、速さより優先する。
+  //   決定性は `.githooks/pre-push` が呼ぶ `--check` が hard gate なので、速さより優先する。
   const readmeShot = wantReadme ? await shootReadme(pageA) : [];
   const manualLabel = (lang, id) => `public/manual/${lang}/${id}.webp`;
   const whatsnewLabel = (lang, id) => `public/whatsnew/${lang}/${id}.webp`;
@@ -1586,7 +1586,7 @@ try {
       }
     }
     // 図を消したのにファイルが残っている場合も差分として扱う（全枚数を撮ったときだけ）。
-    // ★ ドットファイル（`.DS_Store` 等）は skip する — 1 個で release.sh の hard gate が止まる
+    // ★ ドットファイル（`.DS_Store` 等）は skip する — 1 個で pre-push の `--check` が止まる
     if (wantManual && figFilter === null) {
       for (const lang of LANGS) {
         const dir = join(REPO_ROOT, 'public', 'manual', lang);

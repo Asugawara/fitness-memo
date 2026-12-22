@@ -439,7 +439,7 @@ test.describe('記録タブの手掛かり（ManualHint）', () => {
     //   期待すると、UA 次第で他方が出ている project で必ず落ちる）
     //
     // ★ 軽い側（pre-commit）は chromium と harness だけを走らせるので、
-    //   Pixel 7 だけで踏むこの手の壊れ方は release.sh の重い側で初めて出る
+    //   Pixel 7 だけで踏むこの手の壊れ方は ci.yml の重い側（e2e の Pixel 7）で初めて出る
     await page.goto('./');
     // ★ `isVisible()` は待たない即時チェックなので、goto 直後にそのまま呼ぶと
     //   Calendar がまだ描画し終わる前を拾って両方とも「無い」判定になりうる

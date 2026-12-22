@@ -1,0 +1,44 @@
+#!/bin/sh
+set -eu
+[ "${SKIP_HOOKS:-}" = "1" ] && exit 0
+# pre-commit と同じ脱出口。判定も `!= "0"`（綴りを間違えたら検査が走る側へ倒す）
+[ "${SHOTS:-1}" != "0" ] || exit 0
+
+# ★ 図のずれ検査（shots.mjs --check）を CI ではなくここで行う理由:
+#   図は手元の macOS のフォントで撮っていて、CI のランナーでは画面の寸法から違う。
+#   一致させても OS の更新で無関係に落ちる。pre-commit は rebase / GitHub 上のマージを通らないので、
+#   push の時点でずれを止める（adr/deploy/screenshots-in-pre-commit-on-ui-paths.md）。
+#
+# ★ UI_PATHS は .githooks/pre-commit と同じ値。**片方を直したらもう片方も直す。**
+UI_PATHS='^src/|^index\.html$|^public/styles\.css$|^public/manual/|^public/whatsnew/|^assets/icons/|^scripts/shots\.mjs$|^package(-lock)?\.json$'
+
+# 比べる基準。手元の確認で差し替えられる（git に書き込まずに試すため）
+BASE="${PREPUSH_BASE:-origin/main}"
+git rev-parse --verify --quiet "$BASE" >/dev/null || exit 0
+
+ZERO=0000000000000000000000000000000000000000
+HEAD_SHA="$(git rev-parse HEAD)"
+run=0
+# 標準入力: <local ref> <local sha> <remote ref> <remote sha>
+while read -r _lref lsha _rref _rsha; do
+  # ブランチの削除（local sha が全部 0）は対象外
+  [ "$lsha" = "$ZERO" ] && continue
+  # ワークツリーは HEAD の状態。HEAD 以外のコミットを push するときは図が撮れないので見ない
+  [ "$lsha" = "$HEAD_SHA" ] || continue
+  if git diff --name-only -z "$BASE...$lsha" | tr '\0' '\n' | grep -Eq "$UI_PATHS"; then
+    run=1
+  fi
+done
+[ "$run" = "1" ] || exit 0
+
+echo "pre-push: UI に触れた push なので図のずれを検査します（SHOTS=0 で飛ばせます）" >&2
+trunk build
+node scripts/shots.mjs --check --only=manual,whatsnew || {
+  echo "pre-push: 図が実装とずれています。node scripts/shots.mjs --only=manual,whatsnew で撮り直してコミットしてください" >&2
+  exit 1
+}
+
+# README の 3 枚は PR の最後に手で撮る運用なので、ずれていても止めずに知らせるだけ
+node scripts/shots.mjs --check --only=readme || \
+  echo "警告: README の図がずれています。UI が落ち着いたら node scripts/shots.mjs --only=readme で撮り直してください" >&2
+exit 0

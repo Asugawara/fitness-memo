@@ -15,8 +15,8 @@ process.env.TZ = TZ;
 
 const PORT = Number(process.env.PORT || 4173);
 const BASE = normalizeBase(process.env.E2E_BASE || '/');
-// dist ディレクトリの切り替え。release.sh は `trunk build --dist dist-release` の
-// 成果物を `DIST_DIR=dist-release` で配信させることで、他ワーカーが並行して既定の
+// dist ディレクトリの切り替え。CI の build-site（.github/actions/build-site）は
+// `trunk build --dist dist-release` の成果物を `DIST_DIR=dist-release` で配信させることで、他ワーカーが並行して既定の
 // dist/ に trunk build し続けていても、そこに引きずられずに検証できる
 // (未設定時は "dist"。scripts/static-server.mjs 側の同名の仕組みを参照)
 //
@@ -33,11 +33,22 @@ function normalizeBase(base) {
   return b;
 }
 
+// ★ CI のときだけ効かせる設定。手元（CI 未設定）の挙動は変えない。
+//   forbidOnly: test.only の消し忘れで他のテストが黙って飛ぶのを防ぐ
+//   retries: 1 … 高負荷時の並び替え系の揺れを 1 回だけ吸収する（再試行で通ったものは
+//     reporter が flaky として出す）。2 回以上は本物の不具合を隠すので許さない
+//   trace: on-first-retry は「1 回目の再試行」（失敗した 1 回目の次の実行）を記録する。
+//     失敗した 1 回目そのものは記録されない。再試行でも落ちたときに playwright-report で追える
+const CI = !!process.env.CI;
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
-  reporter: 'list',
+  forbidOnly: CI,
+  retries: CI ? 1 : 0,
+  reporter: CI ? [['list'], ['github'], ['html', { open: 'never' }]] : 'list',
   use: {
+    ...(CI ? { trace: 'on-first-retry' } : {}),
     baseURL: `http://localhost:${PORT}${BASE}`,
     timezoneId: TZ,
     // ★ **ブラウザの言語を固定する。** Playwright の既定は en-US で、アプリは

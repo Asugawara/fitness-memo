@@ -1,0 +1,140 @@
+# main への PR の検証。重い検証（WebKit / Pixel 7 の E2E）はここだけで走らせ、
+# release への公開（release.yml）では繰り返さない。protect-main が ci-ok を必須にするので、
+# main の中身は必ずここを通ったものになる。
+name: ci
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DIST_DIR: dist-release
+  E2E_BASE: /fitness-memo/
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # pre-commit と同じ引数。docs/ が PR に混ざっていないかも見る
+      - name: docs/ の混入を拒否
+        run: |
+          if git ls-tree -d --name-only HEAD | grep -qx docs; then
+            echo "::error::docs/ は release 専用です。main に入れないでください"
+            exit 1
+          fi
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --target wasm32-unknown-unknown --all-features -- -D warnings
+      - run: cargo test
+
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/build-site
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site
+          path: dist-release
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3
+
+  e2e:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # ★ Playwright 公式のコンテナで走らせる。ランナー上で `playwright install --with-deps webkit` を
+    #   すると apt の 221MB が 176kB/s まで落ちて 24 分かかった（1 回目の実測）。ブラウザと OS の
+    #   依存が入ったイメージなら取得だけで済む。
+    # ★ イメージの版は package.json の @playwright/test（1.62.1、exact pin）と必ず揃える。
+    #   ずれると「ブラウザが見つからない」で落ちる。Playwright を上げるときはここも上げる
+    container:
+      image: mcr.microsoft.com/playwright:v1.62.1-noble
+      options: --ipc=host
+    # コンテナ内の既定シェルは sh なので、`${P2:+...}` などを使う run のために bash に揃える
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: chromium + harness
+            id: chromium
+            project1: chromium
+            project2: harness
+          # WebKit は件数が多く 1 ジョブでは遅いので 2 つに割る（Chromium 系は割らない）
+          - name: iPhone 15 Pro 1/2
+            id: iphone-1
+            project1: iPhone 15 Pro
+            shard: 1/2
+          - name: iPhone 15 Pro 2/2
+            id: iphone-2
+            project1: iPhone 15 Pro
+            shard: 2/2
+          - name: Pixel 7
+            id: pixel7
+            project1: Pixel 7
+    name: e2e (${{ matrix.name }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site
+          path: dist-release
+      # Node はイメージに入っている
+      - run: npm ci
+      - name: Playwright
+        env:
+          CI: "1"
+          P1: ${{ matrix.project1 }}
+          P2: ${{ matrix.project2 }}
+          SHARD: ${{ matrix.shard }}
+        # project 名に空白があるので引用符で渡す。P2 / SHARD が空ならそれぞれ付けない
+        run: npx playwright test --project="$P1" ${P2:+--project="$P2"} ${SHARD:+--shard="$SHARD"}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          # shard は同じ project を 2 つに割るので、名前に matrix.id を入れて重複を避ける
+          name: playwright-${{ matrix.id }}
+          path: |
+            playwright-report
+            test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # ★ 図のずれ検査（shots.mjs --check）は CI に置かない。図は手元の macOS のフォントで撮って
+  #   いて、macos-15 のランナーでは画面の寸法から違う（1 回目: 図 cardio で assertNoStickyOverlap が
+  #   落ちた）。仮に一致させても OS の更新で無関係に落ちる。代わりに .githooks/pre-push が
+  #   UI に触れた push で検査する。
+
+  # 必須チェックはこれ 1 つ。needs の結果が 1 つでも success 以外（skipped / cancelled を含む）なら落とす
+  ci-ok:
+    if: always()
+    needs: [check, build, e2e]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: needs の結果を確認
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS"
+          echo "$NEEDS" | jq -e 'all(.[]; .result == "success")' >/dev/null

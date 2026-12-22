@@ -5,6 +5,11 @@
 - **カテゴリ**: deploy
 - **関連**: [CI を `.githooks/pre-commit` で回す](ci-in-pre-commit.md), [ワークフローファイルを書かない（ただし Actions 機能は無効化しない）](no-workflow-files.md), [マージ方式を merge コミットのみに固定する](force-merge-commit-only.md), [マニュアルの図は `public/` に配信するスクリーンショットにし、`<img>` で参照する](../architecture/manual-figures-as-served-screenshots.md), [使い方マニュアルを設定タブの節にし、章は 1 つだけ開く](../ux/manual-as-a-settings-section-with-one-open-chapter.md)
 
+> **追記（2026-12-22。`--check` の置き場を `.githooks/pre-push` に移した時点）**
+> - 図のずれ検査（`scripts/shots.mjs --check`）は `scripts/release.sh` ではなく `.githooks/pre-push` で走る。push のたびに、UI に触れる push のときだけ `trunk build` の後に検査する（UI の判定は pre-commit と同じ `UI_PATHS`）。`release.sh` は PR を作るだけになり、ビルドも撮影もしない。
+> - CI（`macos-15`）に置く案を試して外した。図は手元の macOS のフォントで撮っていて、同じコミットでもランナーでは画面の寸法が違い、撮影中の検査で止まった。一致させても OS の更新で無関係に落ちる。
+> - 残る穴: GitHub 上のマージや「Update branch」は pre-push も CI も通らないので、そこで生じた図のずれは止まらない。UI に触れない push では検査が走らないので、次に UI に触れる push で初めて検出され、撮り直すまで push が止まる。README の 3 枚は警告だけで止めない（`pre-push` は警告を出して通す）。
+>
 > **追記（2026-09-22。お知らせの図を hook の対象に加えた時点）**
 > hook は `node scripts/shots.mjs --only=manual,whatsnew` を呼ぶようになり、
 > `git add` / `git diff --cached --name-only` / `git diff --quiet --cached HEAD` /

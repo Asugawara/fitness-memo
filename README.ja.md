@@ -105,7 +105,7 @@ sh scripts/gen-og.sh      # public/og.png (1200x630) + assets/social-preview.png
 | 永続化 | `localStorage` の単一キー `fitness-memo/v3` に JSON 全体（旧 `v2` / `v1` は読み取り専用で引き継ぐ） |
 | CSS | 素の CSS 1 ファイル + CSS 変数 |
 | デプロイ | `release` ブランチへの merge コミットを契機に、`.github/workflows/release.yml` が GitHub Pages へ公開する |
-| CI | GitHub Actions（`.github/workflows/ci.yml`）が `main` への PR ごとに、fmt・clippy・test・本番と同じビルド・3 端末の E2E を走らせる。手元では `.githooks/pre-commit` と `.githooks/pre-push` が速い検査と図のずれの検査を走らせる |
+| CI | GitHub Actions（`.github/workflows/ci.yml`）が `main` への PR ごとに、fmt・clippy・test・本番と同じビルド・3 端末の E2E と、今の本番の版からの更新テストを走らせる。手元では `.githooks/pre-commit` と `.githooks/pre-push` が速い検査と図のずれの検査を走らせる |
 
 UI 層（`leptos` / `web-sys` に依存する部分）は `[target.'cfg(target_arch = "wasm32")'.dependencies]` に置いてあるので、`cargo test` はホスト向けに leptos の依存グラフをビルドしない。純ロジックは `src/core.rs`（`Db` を読む計算）と `src/chart_layout.rs`（グラフの座標計算）と `src/i18n.rs`（文言表）に集約してあり、ここが単体テストの主対象になる。
 
@@ -143,6 +143,14 @@ cargo test                              # src/core.rs の純ロジック（ホ�
 trunk build                             # dist/ を作る（E2E はこれを配信する）
 npx playwright test --project=chromium  # 軽い E2E
 npx playwright test                     # 全 project（Chromium / iPhone 15 Pro (WebKit) / Pixel 7）
+```
+
+`e2e/update-from-live.spec.mjs` は、今の本番の版を開いた端末が手元のビルドに更新できるかを見る。CI では `main` への PR ごとに走る。手元では `dist-live/` と `/fitness-memo/` 向けのビルドが無ければ飛ばすので、次の 3 行で走らせる。詳しくは [今の本番の版からの更新を、main への PR の CI で確かめる](adr/pwa/update-tested-from-the-live-version.md)。
+
+```sh
+node scripts/fetch-live.mjs https://asugawara.github.io/fitness-memo/ dist-live
+trunk build --release --locked --public-url /fitness-memo/ --dist dist-release
+DIST_DIR=dist-release npx playwright test --project=update-chromium --project=update-webkit
 ```
 
 `.githooks/pre-commit` は `main` への `docs/` 混入をガードしたうえで、`cargo fmt --all -- --check` → `cargo clippy --target wasm32-unknown-unknown --all-features -- -D warnings` → `cargo test` → `trunk build` →（UI に関わるパスを触ったコミットのときだけ）`node scripts/shots.mjs --only=manual,whatsnew` → `npx playwright test --project=chromium --project=harness` を順に実行する。緊急時は `SKIP_HOOKS=1 git commit` でフック全体を飛ばせる。`SHOTS=0 git commit` はそれより狭く、**撮り直しだけ**を飛ばして fmt / clippy / test / build / E2E はそのまま走らせる — 撮影そのものが壊れているときや、コードと図のコミットを分けたいときに使う。

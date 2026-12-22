@@ -25,7 +25,7 @@ trunk build                                   # debug / 差分ビルド
 #   test / playwright まで全部飛ぶので、「今は撮り直したくないが検証は通したい」
 #   （撮影が壊れている / 図を別コミットに分けたい）には使えない。SHOTS=0 は
 #   撮影だけを飛ばす。飛ばした分だけ図が UI から遅れるので、その受け皿は
-#   scripts/release.sh の `shots.mjs --check`。
+#   .githooks/pre-push の `shots.mjs --check`。
 # ★ 判定を `= "1"` ではなく **`!= "0"`** にしてある。`= "1"` だと SHOTS=yes /
 #   SHOTS=2 / SHOTS=true と書いた人の撮影が**黙って**飛ぶ。止めたい人だけが
 #   "0" を書く形にして、綴りを間違えたら撮影が走る側へ倒す。
@@ -48,7 +48,7 @@ trunk build                                   # debug / 差分ビルド
 #   消えない。UI を触りながら 5 コミット積む PR ではその 5 世代が残る。
 #   マニュアル / お知らせの図は lossy WebP で桁が違う。
 #   README は UI が落ち着いたときに `shots.mjs --only=readme` を手で叩き、
-#   ドリフトは release.sh の `--check`（README も対象）が捕まえる。
+#   ドリフトは pre-push の `--check`（README も対象）が捕まえる。
 #   2 回に分けて呼ぶ案（`--only=manual` の後に `--only=whatsnew`）はサーバ +
 #   Chromium + シードを 2 回払うので却下し、1 回のカンマ区切りで両方撮る。
 #
@@ -81,7 +81,8 @@ trunk build                                   # debug / 差分ビルド
 #   `-n` を付けるので pre-commit は走らない。マージのコミットに掛かるのは
 #   `pre-merge-commit` で、それは .githooks/ に置いていない（GitHub 上の
 #   マージはそもそもローカル hook を通らない）。したがって rebase / マージ後の
-#   図のドリフトを捕まえるのは **release.sh の `shots.mjs --check` だけ**。
+#   図のドリフトを捕まえるのは **.githooks/pre-push の `shots.mjs --check` だけ**
+#   （GitHub 上のマージと「Update branch」は pre-push も通らないので、そこは次の UI 変更の push まで残る）。
 # ★ この値は .githooks/pre-push にも同じものがある。**片方を直したらもう片方も直す。**
 UI_PATHS='^src/|^index\.html$|^public/styles\.css$|^public/manual/|^public/whatsnew/|^assets/icons/|^scripts/shots\.mjs$|^package(-lock)?\.json$'
 

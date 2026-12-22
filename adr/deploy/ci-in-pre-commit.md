@@ -5,6 +5,11 @@
 - **カテゴリ**: deploy
 - **関連**: [ワークフローファイルを書かない（ただし Actions 機能は無効化しない）](no-workflow-files.md), [UI 依存を wasm32 の target 別 dependencies に置く](../architecture/wasm-target-scoped-dependencies.md)
 
+> **追記（2026-12-22。main への PR の CI を足した時点）**
+> - pre-commit は「唯一の自動検証」ではなくなった。main への PR では `.github/workflows/ci.yml` が fmt・clippy・test・ビルド・3 端末の E2E を走らせ、`ci-ok` を必須チェックにする。`release` への公開は `release.yml` が行う（[CI と公開を GitHub Actions で行う](ci-and-deploy-in-github-actions.md)）。
+> - pre-commit の処理は変えていない。決定と結果の「唯一の」「push 時に再検証する仕組みがない」は、この追記の時点では古い。push の時点の図の検査は `.githooks/pre-push` が受け持つ。
+> - 下の「決定」の hook の丸写しは、この時点でも現物ではない（撮影ブロックが挟まっている。以前の追記を参照）。
+
 > **追記（マニュアル節の時点）**
 > - **下の「決定」に貼ってある hook の丸写しはもう現物ではない。**
 >   `trunk build` と `npx playwright test` の間に撮影ブロックが挟まっている

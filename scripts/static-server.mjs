@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 // STATIC_ROOT はテストハーネス(e2e/harness.spec.mjs)が絶対パスの fixture
 // ディレクトリに差し替えるためのフック。最優先。
 // DIST_DIR はリポジトリルート直下の「dist という名前」を切り替えるフック。
-// 例えば release.sh が `trunk build --dist dist-release` で本番相当のビルドを
+// 例えば CI の build-site が `trunk build --dist dist-release` で本番相当のビルドを
 // 既定の dist/ とは別の場所に出力し、`DIST_DIR=dist-release` で配信させれば、
 // 他ワーカーが並行して既定の dist/ に trunk build し続けていても影響を受けない
 // (未設定時は "dist")

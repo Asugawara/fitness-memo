@@ -124,7 +124,7 @@ async function pickFromAddSheet(page, name) {
  *   つまり Chromium では `close` は通常タスクより後、次の rendering update の中で
  *   飛ぶ。全 project 並列で描画が遅れると、`pick.click()` が返ってからカードに
  *   フォーカスを載せた**後**に戻しが着弾し、続くキー操作（`nudge` の Alt+↑↓）が
- *   カードの外（`add-exercise`）へ飛んで何も動かない。リリースの重い E2E で
+ *   カードの外（`add-exercise`）へ飛んで何も動かない。重い E2E（全端末）で
  *   2 日連続で踏んだ（2026-09-21 は chromium と Pixel 7 が同じ実行で、2026-09-22
  *   は Pixel 7）。WebKit では出ない — `close` が通常タスクで飛ぶうえ、ボタンの
  *   クリックでフォーカスを与えないので戻し自体が起きない。

@@ -15,8 +15,8 @@ process.env.TZ = TZ;
 
 const PORT = Number(process.env.PORT || 4173);
 const BASE = normalizeBase(process.env.E2E_BASE || '/');
-// dist ディレクトリの切り替え。release.sh は `trunk build --dist dist-release` の
-// 成果物を `DIST_DIR=dist-release` で配信させることで、他ワーカーが並行して既定の
+// dist ディレクトリの切り替え。CI の build-site（.github/actions/build-site）は
+// `trunk build --dist dist-release` の成果物を `DIST_DIR=dist-release` で配信させることで、他ワーカーが並行して既定の
 // dist/ に trunk build し続けていても、そこに引きずられずに検証できる
 // (未設定時は "dist"。scripts/static-server.mjs 側の同名の仕組みを参照)
 //

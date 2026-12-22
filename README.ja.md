@@ -50,7 +50,7 @@ node scripts/shots.mjs --only=whatsnew:<id>   # お知らせの図 1 枚だけ�
 node scripts/shots.mjs --check                # 一時ディレクトリに撮ってバイト比較。差があれば exit 1
 ```
 
-`.githooks/pre-commit` が呼ぶのは常に `--only=manual,whatsnew` で、しかも UI に関わるパスを触ったコミットのときだけ。README の 3 枚は意図的に手動・不定期の作業にしてあり、撮り忘れ（や rebase・GitHub 上のマージ後のドリフト。どちらも `pre-commit` は走らない）は `scripts/release.sh` が重い E2E の直前に走らせる `shots.mjs --check` が実際に捕まえる（[マニュアルの図は pre-commit で撮り直すが、UI に関わるパスを触ったコミットに限る](adr/deploy/screenshots-in-pre-commit-on-ui-paths.md)）。図は合計で約 350KiB になるが、Service Worker のオフラインシェルには一度も入れていない — オフラインでは図が欠けることをマニュアルとお知らせシート自身が本文で伝える設計なので、開かない人にまで毎回のインストールで背負わせる理由が無い。
+`.githooks/pre-commit` が呼ぶのは常に `--only=manual,whatsnew` で、しかも UI に関わるパスを触ったコミットのときだけ。README の 3 枚は意図的に手動・不定期の作業にしてあり、撮り忘れは、`.githooks/pre-push` が UI に関わるパスを触った push のたびに走らせる `shots.mjs --check` が、`main` に届く前に捕まえる。GitHub 上のマージと「Update branch」は pre-commit も pre-push も通らないので、そこから生じたずれは次に UI に触れる push で初めて止まる（[マニュアルの図は pre-commit で撮り直すが、UI に関わるパスを触ったコミットに限る](adr/deploy/screenshots-in-pre-commit-on-ui-paths.md)）。図は合計で約 350KiB になるが、Service Worker のオフラインシェルには一度も入れていない — オフラインでは図が欠けることをマニュアルとお知らせシート自身が本文で伝える設計なので、開かない人にまで毎回のインストールで背負わせる理由が無い。
 
 ## アイコンと共有画像
 
@@ -104,8 +104,8 @@ sh scripts/gen-og.sh      # public/og.png (1200x630) + assets/social-preview.png
 | i18n | crate を入れず、`src/i18n.rs` に struct 1 つと `const` 2 枚で持つ。文言の書き忘れがコンパイルエラーになる（[i18n crate を入れず文言表を手書きする](adr/architecture/i18n-hand-rolled-string-table.md)） |
 | 永続化 | `localStorage` の単一キー `fitness-memo/v3` に JSON 全体（旧 `v2` / `v1` は読み取り専用で引き継ぐ） |
 | CSS | 素の CSS 1 ファイル + CSS 変数 |
-| デプロイ | GitHub Pages の branch deploy（`release` ブランチの `/docs`） |
-| CI | **GitHub Actions のワークフローファイルを書かない。** `.githooks/pre-commit` でローカル実行する |
+| デプロイ | `release` ブランチへの merge コミットを契機に、`.github/workflows/release.yml` が GitHub Pages へ公開する |
+| CI | GitHub Actions（`.github/workflows/ci.yml`）が `main` への PR ごとに、fmt・clippy・test・本番と同じビルド・3 端末の E2E を走らせる。手元では `.githooks/pre-commit` と `.githooks/pre-push` が速い検査と図のずれの検査を走らせる |
 
 UI 層（`leptos` / `web-sys` に依存する部分）は `[target.'cfg(target_arch = "wasm32")'.dependencies]` に置いてあるので、`cargo test` はホスト向けに leptos の依存グラフをビルドしない。純ロジックは `src/core.rs`（`Db` を読む計算）と `src/chart_layout.rs`（グラフの座標計算）と `src/i18n.rs`（文言表）に集約してあり、ここが単体テストの主対象になる。
 
@@ -126,7 +126,7 @@ UI 層（`leptos` / `web-sys` に依存する部分）は `[target.'cfg(target_a
 sh scripts/setup.sh
 ```
 
-`git config core.hooksPath .githooks` でフックを有効化し、`npm install` と Playwright のブラウザ（Chromium / WebKit）を入れる。**このスクリプトを実行しないと `pre-commit` は一度も発火しない。** GitHub Actions のワークフローを持たない構成なので、`pre-commit` が唯一の防波堤になる。
+`git config core.hooksPath .githooks` でフックを有効化し、`npm install` と Playwright のブラウザ（Chromium / WebKit）を入れる。**このスクリプトを実行しないと `pre-commit` は一度も発火しない。** 手元で止めるのは `pre-commit` と `pre-push`。`main` への PR では CI が後ろを守り、`SKIP_HOOKS=1` や rebase で手元の検査をすり抜けたものを捕まえる。
 
 ### 開発サーバ
 
@@ -147,6 +147,8 @@ npx playwright test                     # 全 project（Chromium / iPhone 15 Pro
 
 `.githooks/pre-commit` は `main` への `docs/` 混入をガードしたうえで、`cargo fmt --all -- --check` → `cargo clippy --target wasm32-unknown-unknown --all-features -- -D warnings` → `cargo test` → `trunk build` →（UI に関わるパスを触ったコミットのときだけ）`node scripts/shots.mjs --only=manual,whatsnew` → `npx playwright test --project=chromium --project=harness` を順に実行する。緊急時は `SKIP_HOOKS=1 git commit` でフック全体を飛ばせる。`SHOTS=0 git commit` はそれより狭く、**撮り直しだけ**を飛ばして fmt / clippy / test / build / E2E はそのまま走らせる — 撮影そのものが壊れているときや、コードと図のコミットを分けたいときに使う。
 
+`.githooks/pre-push` は、UI に関わるパスを触った push の前に `trunk build` と `shots.mjs --check` を走らせる。実装と合わなくなった図があれば push を止める。`SHOTS=0 git push` はその検査だけを飛ばし、`SKIP_HOOKS=1 git push` は hook 全体を飛ばす。
+
 マニュアルの図を 1 章だけ直しているときは、`node scripts/shots.mjs --only=manual:<id>`（例: `--only=manual:copy-last`）でその章だけを日英両方撮り直せる。12 枚全部は回らない。
 
 `playwright.config.mjs` は `locale: 'ja-JP'` を固定しているので既存の spec は日本語 UI を見る。英語 UI は `e2e/i18n.spec.mjs` が `en-US` に切り替えて見る。
@@ -155,18 +157,19 @@ npx playwright test                     # 全 project（Chromium / iPhone 15 Pro
 
 ## デプロイ
 
-`main` はソースのみを持ち、`release` ブランチの `docs/` がビルド成果物であり **GitHub Pages の配信元**になる。`main` には `docs/` を絶対にコミットしない（混入すると以後のマージが modify/delete コンフリクトで停止する。`pre-commit` がガードしている）。
+`main` はソースのみを持つ。公開は `release` へのマージで行い、`release.yml` がビルドした成果物をそのまま GitHub Pages へ送る（ビルド成果物はコミットしない）。`release` に残っている `docs/` は、手動で公開していた最後の版（2026-12-09）で、配信には使わず、配信元を戻すときのためだけに置いてある。`main` には `docs/` を絶対にコミットしない（混入すると以後のマージが modify/delete コンフリクトで停止する。`pre-commit`・`ci.yml`・`release.sh` の 3 箇所でガードしている）。
 
 ```sh
-sh scripts/bootstrap-release.sh   # 初回 1 回だけ
-sh scripts/release.sh             # 2 回目以降
+sh scripts/release.sh   # リリースのたびに
 ```
 
-`release.sh` は本番と同じパス構成（`--public-url /fitness-memo/`）でビルドし、WebKit と iPhone エミュレータを含む重い E2E を通してから `release` ブランチへの PR を作る。PR を **merge コミットで**マージすると Pages が自動デプロイされる（squash / rebase はリポジトリ設定で無効化してある。これらを使うと `main` のコミットが `release` の祖先に入らず、以後コンフリクトが多発する）。
+`release.sh` はビルドもテストもしない。`origin/main` を `release-<日付>` ブランチとして push し、`release` への PR を作る（含まれる PR の一覧を本文に出す）。含まれる PR はどれも `ci.yml` を通過済みで、`protect-main` がそれを必須にしている。PR は **merge コミットで**マージする。squash と rebase は拒否される（`main` のコミットが `release` の祖先に入らず、以後コンフリクトが多発するため）。マージすると `.github/workflows/release.yml` が動き、本番と同じパス構成（`--public-url /fitness-memo/`）でビルドして Pages へ公開し、本番の全ファイルをビルド成果物と照合する。`main` へのマージでは何も公開されない。
+
+戻すときは、`main` で revert して `release` へ merge するか、Pages の配信元を `release` の `/docs` に戻す。手順と理由は [CI と公開を GitHub Actions で行う](adr/deploy/ci-and-deploy-in-github-actions.md) を参照。
 
 > [!IMPORTANT]
 > **リポジトリ設定の Actions を無効化してはいけない。**
-> branch deploy を選んでいても、GitHub Pages は内部で必ず `pages build and deployment` というワークフローを実行する。Actions を無効にすると `Error: Actor is not allowed to trigger Actions workflows` でデプロイが止まる。「Actions を使わない」という方針は **`.github/workflows/` を書かない**という意味に限定される。
+> `main` への PR の CI も、`release` からの公開も Actions で動いている。無効にすると、PR は必須チェックが付かずマージできなくなり、公開も止まる。
 
 ## iPhone へのインストール
 

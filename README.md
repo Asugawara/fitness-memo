@@ -50,7 +50,7 @@ node scripts/shots.mjs --only=whatsnew:<id>   # one what's-new figure, both lang
 node scripts/shots.mjs --check                # shoot to a scratch dir and byte-compare; exits 1 on drift
 ```
 
-`.githooks/pre-commit` only ever calls `--only=manual,whatsnew`, and only for a commit that touches a UI-affecting path — README's three are a deliberately manual, occasional job, and `scripts/release.sh` runs `shots.mjs --check` right before its heavy E2E pass, catching a forgotten reshoot (or a rebase / GitHub-merge drift, since `pre-commit` never runs for either) before a release ships ([Reshoot the manual's figures in pre-commit, but only for commits that touch a UI-affecting path](adr/deploy/screenshots-in-pre-commit-on-ui-paths.md)). The figures add up to about 350KiB but are never in the Service Worker's offline shell: offline, the manual (and the what's-new sheet) says so and falls back to its text, so nobody who never opens it should pay for it on every install.
+`.githooks/pre-commit` only ever calls `--only=manual,whatsnew`, and only for a commit that touches a UI-affecting path — README's three are a deliberately manual, occasional job, and `.githooks/pre-push` runs `shots.mjs --check` on every push that touches a UI-affecting path, catching a forgotten reshoot before it reaches `main`. A merge or "Update branch" done on GitHub runs neither hook, so drift from that is caught only at the next UI-touching push ([Reshoot the manual's figures in pre-commit, but only for commits that touch a UI-affecting path](adr/deploy/screenshots-in-pre-commit-on-ui-paths.md)). The figures add up to about 350KiB but are never in the Service Worker's offline shell: offline, the manual (and the what's-new sheet) says so and falls back to its text, so nobody who never opens it should pay for it on every install.
 
 ## Icons and share images
 
@@ -102,8 +102,8 @@ sh scripts/gen-og.sh      # public/og.png (1200x630) + assets/social-preview.png
 | i18n | No crate. `src/i18n.rs` holds one struct and two `const` tables, so a missing string is a compile error ([Hand-roll the string table instead of adding an i18n crate](adr/architecture/i18n-hand-rolled-string-table.md)) |
 | Persistence | The whole JSON under a single `localStorage` key, `fitness-memo/v3` (older `v2` / `v1` are read-only fallbacks) |
 | CSS | One plain CSS file plus custom properties. Release builds are minified by trunk's built-in lightningcss — 115KB of source (mostly Japanese design comments) ships as 27KB ([Move the licence notices out of comments so trunk can minify](adr/architecture/minify-with-licenses-outside-comments.md)) |
-| Deploy | GitHub Pages branch deploy (`/docs` on the `release` branch) |
-| CI | **No GitHub Actions workflow files.** Everything runs locally from `.githooks/pre-commit` |
+| Deploy | GitHub Pages, published by `.github/workflows/release.yml` when a merge commit lands on the `release` branch |
+| CI | GitHub Actions (`.github/workflows/ci.yml`) on every PR into `main`: fmt, clippy, tests, the production build, and E2E on three devices. Locally, `.githooks/pre-commit` and `.githooks/pre-push` run the fast checks and the screenshot drift check |
 
 The UI layer (whatever depends on `leptos` / `web-sys`) lives under `[target.'cfg(target_arch = "wasm32")'.dependencies]`, so `cargo test` never builds leptos's dependency graph for the host. Pure logic is concentrated in `src/core.rs` (calculations over `Db`), `src/chart_layout.rs` (chart geometry) and `src/i18n.rs` (the string tables) — that is what the unit tests cover.
 
@@ -124,7 +124,7 @@ The UI layer (whatever depends on `leptos` / `web-sys`) lives under `[target.'cf
 sh scripts/setup.sh
 ```
 
-This points `git config core.hooksPath` at `.githooks`, runs `npm install`, and installs Playwright's browsers (Chromium / WebKit). **Without it `pre-commit` never fires once.** Since there are no GitHub Actions workflows, `pre-commit` is the only thing standing between you and a broken commit.
+This points `git config core.hooksPath` at `.githooks`, runs `npm install`, and installs Playwright's browsers (Chromium / WebKit). **Without it `pre-commit` never fires once.** `pre-commit` and `pre-push` are what catch problems on your machine. CI on each PR into `main` is the backstop: it catches what a skipped hook (`SKIP_HOOKS=1`) or a rebase let through.
 
 ### Dev server
 
@@ -145,6 +145,8 @@ npx playwright test                     # every project (Chromium / iPhone 15 Pr
 
 `.githooks/pre-commit` first guards against `docs/` sneaking into `main`, then runs `cargo fmt --all -- --check` → `cargo clippy --target wasm32-unknown-unknown --all-features -- -D warnings` → `cargo test` → `trunk build` → (on a commit that touches a UI-affecting path) `node scripts/shots.mjs --only=manual,whatsnew` → `npx playwright test --project=chromium --project=harness`. In an emergency, `SKIP_HOOKS=1 git commit` skips the whole hook; `SHOTS=0 git commit` is narrower and skips only the reshoot, leaving fmt / clippy / test / build / E2E running — use it when the screenshots themselves are broken or you want to commit the code and the figures separately.
 
+`.githooks/pre-push` runs `trunk build` and `shots.mjs --check` before any push that touches a UI-affecting path, so a figure that no longer matches the implementation blocks the push. `SHOTS=0 git push` skips that check; `SKIP_HOOKS=1 git push` skips the hook entirely.
+
 While iterating on one manual chapter's figure, `node scripts/shots.mjs --only=manual:<id>` (e.g. `--only=manual:copy-last`) reshoots just that chapter, both languages, instead of walking all ten.
 
 `playwright.config.mjs` pins `locale: 'ja-JP'` so the existing specs keep exercising the Japanese UI; `e2e/i18n.spec.mjs` switches to `en-US` for the English one.
@@ -153,18 +155,19 @@ If several people (or agents) work in parallel, `dist/` and Playwright's port 41
 
 ## Deploy
 
-`main` holds only sources; `docs/` on the `release` branch holds the build output and is **what GitHub Pages serves**. Never commit `docs/` to `main` — once it is there, later merges stop on modify/delete conflicts (`pre-commit` guards this).
+`main` holds only sources. Merging into `release` is what publishes: `release.yml` sends its own build straight to GitHub Pages, and no build output is committed. The `docs/` still on the `release` branch is the last hand-published version (2026-12-09); it is not served, and is kept only so Pages can be pointed back at it. Never commit `docs/` to `main` — once it is there, later merges stop on modify/delete conflicts (`pre-commit`, `ci.yml`, and `release.sh` all guard this).
 
 ```sh
-sh scripts/bootstrap-release.sh   # once, ever
-sh scripts/release.sh             # every time after that
+sh scripts/release.sh   # every time you release
 ```
 
-`release.sh` builds with the production path layout (`--public-url /fitness-memo/`), runs the heavy E2E pass including WebKit and the iPhone emulator, and then opens a PR against `release`. Merging that PR **with a merge commit** triggers the Pages deploy. (Squash and rebase are disabled in the repository settings — with either, `main`'s commits never become ancestors of `release` and conflicts pile up.)
+`release.sh` builds and tests nothing. It pushes `origin/main` as a `release-<date>` branch and opens a PR against `release`, listing the PRs it carries. Each of those PRs already passed `ci.yml` (required through `protect-main`). Merge that PR **with a merge commit**: squash and rebase are refused, since `main`'s commits would then never become ancestors of `release`. The merge triggers `.github/workflows/release.yml`, which builds with the production path layout (`--public-url /fitness-memo/`), publishes to Pages, and then checks every file on the live site against the build. A merge into `main` publishes nothing.
+
+Rollback is either a revert on `main` merged through `release`, or pointing Pages back at `release` `/docs`. The details and the reasoning are in [CI and deploy in GitHub Actions](adr/deploy/ci-and-deploy-in-github-actions.md).
 
 > [!IMPORTANT]
 > **Do not disable Actions in the repository settings.**
-> Even with branch deploy selected, GitHub Pages always runs an internal workflow called `pages build and deployment`. Disabling Actions stops the deploy with `Error: Actor is not allowed to trigger Actions workflows`. "We don't use Actions" means precisely **we don't write `.github/workflows/`** — nothing more.
+> Both the CI on PRs into `main` and the publish from `release` run on Actions. Disabling it leaves PRs without their required check, so they cannot be merged, and stops releases.
 
 ## Install on iPhone
 

@@ -53,7 +53,7 @@
 - **E2E を公式コンテナで走らせる理由**: ランナーに直接 `playwright install --with-deps webkit` を入れると、apt の 221MB の取得が 176kB/s まで落ち、24 分かかった（1 回目の実測）。公式イメージにはブラウザと OS の依存が入っているので、取得は要らない。
 - **日本語フォントの差**: iPhone 15 Pro のラベル折り返しテストは、ランナーの代替フォント（DejaVu Sans と推定）では落ちた。公式コンテナのフォント（WenQuanYi Zen Hei）では、テストを変えずに通る。
 - **図のずれ検査を CI の必須にしない理由**: 図は手元の macOS のフォントで撮っている。同じコミットでも、手元では全枚が一致し、ランナーでは画面の寸法が違って撮影中の検査で止まった（1 回目）。仮に一致させても、OS の更新で無関係に落ちる。そのため検査は、図が必ず撮られる手元の `pre-push` に置く（[UI 関連パスを触ったコミットでだけスクリーンショットを撮り直す](screenshots-in-pre-commit-on-ui-paths.md)）。
-- **`release` に `docs/` を残す理由**: 配信するのは `release.yml` の成果物で、`docs/` はもう配信に使わない。2026-12-09 の版のまま残しておけば、Pages の設定を 1 つ戻すだけでその版の配信に戻れる。残す代わりに、`main` へ `docs/` を入れないガードは引き続き要る。
+- **`release` に `docs/` を残す理由**: 配信するのは `release.yml` の成果物で、`docs/` はもう配信に使わない。最後に手動で公開した版のまま残しておけば、Pages の設定を 1 つ戻すだけでその版の配信に戻れる。残す代わりに、`main` へ `docs/` を入れないガードは引き続き要る。
 
 ## 結果（トレードオフ）
 
@@ -68,7 +68,7 @@
 ## 戻し方
 
 - **中身を戻す**: revert の PR を main にマージし、`scripts/release.sh` で `release` への PR を作ってマージする。`release.yml` が公開し直す。
-- **配信元を戻す**: Pages の配信元を `release` の `/docs` に戻す（`gh api -X PUT repos/Asugawara/fitness-memo/pages -f build_type=legacy -f 'source[branch]=release' -f 'source[path]=/docs'`）。`docs/` は 2026-12-09 の版のまま残してあるので、これで前の版が見える。
+- **配信元を戻す**: Pages の配信元を `release` の `/docs` に戻す（`gh api -X PUT repos/Asugawara/fitness-memo/pages -f build_type=legacy -f 'source[branch]=release' -f 'source[path]=/docs'`）。`docs/` は最後に手動で公開した版のまま更新されないので、その後の公開はすべて巻き戻る。
 - 配信元の切り替え直後に本番が 200 を返さなければ、すぐ配信元を戻す。
 
 ## 検討した代替案

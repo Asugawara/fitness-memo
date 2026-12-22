@@ -7,7 +7,7 @@
 
 > **追記（2026-12-22）**
 > - `release` は残り、`release` へのマージが公開になるのも同じ。ただし配信するのは `docs/` ではなく、`.github/workflows/release.yml` がビルドした成果物になった。
-> - `docs/` は作り直さなくなった。`scripts/release.sh` は `origin/main` を `release-<日時>` ブランチとして push し、`release` への PR を作るだけになった。`docs/` は 2026-12-09 の版のまま、配信元を戻すときのために残してある。
+> - `docs/` は作り直さなくなった。`scripts/release.sh` は `origin/main` を `release-<日時>` ブランチとして push し、`release` への PR を作るだけになった。`docs/` は最後に手動で公開した版のまま、配信元を戻すときのために残してある。
 > - merge コミットで取り込む理由は同じ。`release.yml` が `HEAD^2` を見て「マージ元が main の履歴にあること」を確かめるので、通常の merge コミットであることが公開の前提になる。
 
 ## 背景

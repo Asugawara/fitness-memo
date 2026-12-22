@@ -157,7 +157,7 @@ npx playwright test                     # 全 project（Chromium / iPhone 15 Pro
 
 ## デプロイ
 
-`main` はソースのみを持つ。公開は `release` へのマージで行い、`release.yml` がビルドした成果物をそのまま GitHub Pages へ送る（ビルド成果物はコミットしない）。`release` に残っている `docs/` は、手動で公開していた最後の版（2026-12-09）で、配信には使わず、配信元を戻すときのためだけに置いてある。`main` には `docs/` を絶対にコミットしない（混入すると以後のマージが modify/delete コンフリクトで停止する。`pre-commit`・`ci.yml`・`release.sh` の 3 箇所でガードしている）。
+`main` はソースのみを持つ。公開は `release` へのマージで行い、`release.yml` がビルドした成果物をそのまま GitHub Pages へ送る（ビルド成果物はコミットしない）。`release` に残っている `docs/` は、最後に手動で公開した版で、配信には使わず、配信元を戻すときのためだけに置いてある。`main` には `docs/` を絶対にコミットしない（混入すると以後のマージが modify/delete コンフリクトで停止する。`pre-commit`・`ci.yml`・`release.sh` の 3 箇所でガードしている）。
 
 ```sh
 sh scripts/release.sh   # リリースのたびに

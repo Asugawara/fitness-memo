@@ -155,7 +155,7 @@ If several people (or agents) work in parallel, `dist/` and Playwright's port 41
 
 ## Deploy
 
-`main` holds only sources. Merging into `release` is what publishes: `release.yml` sends its own build straight to GitHub Pages, and no build output is committed. The `docs/` still on the `release` branch is the last hand-published version (2026-12-09); it is not served, and is kept only so Pages can be pointed back at it. Never commit `docs/` to `main` — once it is there, later merges stop on modify/delete conflicts (`pre-commit`, `ci.yml`, and `release.sh` all guard this).
+`main` holds only sources. Merging into `release` is what publishes: `release.yml` sends its own build straight to GitHub Pages, and no build output is committed. The `docs/` still on the `release` branch is the last hand-published version; it is not served, and is kept only so Pages can be pointed back at it. Never commit `docs/` to `main` — once it is there, later merges stop on modify/delete conflicts (`pre-commit`, `ci.yml`, and `release.sh` all guard this).
 
 ```sh
 sh scripts/release.sh   # every time you release

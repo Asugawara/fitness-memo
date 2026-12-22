@@ -4,7 +4,7 @@
 
 ## なぜ `docs/` ではなく `adr/` なのか
 
-GitHub Pages の branch deploy は公開ディレクトリが `/` か `/docs` の2択しかなく、2026-12-09 の公開までは `release` ブランチの `/docs` をビルド成果物の配信元にしていた。今は `release.yml` の成果物を配信しているが、配信元を戻せるように、その版の `docs/` を `release` に残してある。`main` への `docs/` コミットは `.githooks/pre-commit`・`ci.yml`・`release.sh` の 3 箇所で拒否する（これが無いと2回目以降のマージが modify/delete で停止する）。したがって `docs/` には今も文書を置けない。詳細は [CI と公開を GitHub Actions で行う](deploy/ci-and-deploy-in-github-actions.md)、[GitHub Pages の branch deploy（`release` / `docs`）を使う](deploy/github-pages-branch-deploy.md)、[ADR を `adr/` にカテゴリ別で置く](process/adr-in-adr-directory.md)。
+GitHub Pages の branch deploy は公開ディレクトリが `/` か `/docs` の2択しかなく、GitHub Actions に移す前は `release` ブランチの `/docs` をビルド成果物の配信元にしていた。今は `release.yml` の成果物を配信しているが、配信元を戻せるように、最後に手動で公開した版の `docs/` を `release` に残してある。`main` への `docs/` コミットは `.githooks/pre-commit`・`ci.yml`・`release.sh` の 3 箇所で拒否する（これが無いと2回目以降のマージが modify/delete で停止する）。したがって `docs/` には今も文書を置けない。詳細は [CI と公開を GitHub Actions で行う](deploy/ci-and-deploy-in-github-actions.md)、[GitHub Pages の branch deploy（`release` / `docs`）を使う](deploy/github-pages-branch-deploy.md)、[ADR を `adr/` にカテゴリ別で置く](process/adr-in-adr-directory.md)。
 
 ## フォーマット
 

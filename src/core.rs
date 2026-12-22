@@ -988,6 +988,66 @@ pub fn history_count(saved: Option<i64>) -> usize {
     n.clamp(1, MAX_HISTORY as i64) as usize
 }
 
+/// 推移タブの記録テーブルの 1 ページの件数の選択肢。
+pub const PAGE_SIZES: [usize; 3] = [10, 20, 50];
+
+/// 記録テーブルの 1 ページの既定の件数。
+pub const DEFAULT_PAGE_SIZE: usize = 10;
+
+/// ページ送りの窓。`start..end` が今のページに出す行の範囲（`records` の添字）。
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct PageWindow {
+    pub start: usize,
+    pub end: usize,
+    /// 今のページ（0 始まり）。最終ページを越えた指定は最終ページへ寄せる。
+    pub page: usize,
+    /// 総ページ数。記録が 0 件のときだけ 0。
+    pub pages: usize,
+}
+
+/// 全 `total` 件を `size` 件ずつに分けたときの、`page` 番目（0 始まり）の窓。
+///
+/// ★ `page` が最終ページを越えていたら最終ページに寄せる。件数を 50 に増やして
+///   3 ページ目にいた場合などで、空のページを出さないため。
+/// ★ `size` は 0 を 1 に上げる（0 除算を避けるための保険で、通常は `page_size` が 0 を返さない）。
+pub fn page_window(total: usize, page: usize, size: usize) -> PageWindow {
+    let size = size.max(1);
+    let pages = total.div_ceil(size);
+    if pages == 0 {
+        return PageWindow {
+            start: 0,
+            end: 0,
+            page: 0,
+            pages: 0,
+        };
+    }
+    let page = page.min(pages - 1);
+    let start = page * size;
+    let end = (start + size).min(total);
+    PageWindow {
+        start,
+        end,
+        page,
+        pages,
+    }
+}
+
+/// 保存値 → 実際に使う 1 ページの件数。**必ず `PAGE_SIZES` のどれかを返す。**
+///
+/// ★ `PAGE_SIZES` 以外（15 / 0 / 負 / 桁溢れ、未設定）はすべて既定（10）に倒す。
+///   `history_count` と同じく、`storage::UiState` の受け口が `Option<i64>` なのは
+///   手で編集された値でパースを落とさないため。丸めはここ（ホストのテストが届く側）でやる。
+pub fn page_size(saved: Option<i64>) -> usize {
+    match saved {
+        Some(n) => PAGE_SIZES
+            .iter()
+            .copied()
+            .find(|&s| i64::try_from(s).is_ok_and(|s| s == n))
+            .unwrap_or(DEFAULT_PAGE_SIZE),
+        None => DEFAULT_PAGE_SIZE,
+    }
+}
+
 /// ドロップセットの既定の落とし幅（%）。**メインセットから 20% 落とす。**
 ///
 /// 20 なのは、実際のドロップセットで最も普通な刻み（60 → 50 / 100 → 80）に当たるため。
@@ -1914,7 +1974,7 @@ pub fn used_exercise_ids(db: &Db) -> Vec<ExerciseId> {
 ///   DOM に出る（`<option selected>` がどれにも当たらず、ブラウザが先頭へ落とす）。
 ///   組で 1 つにすれば `set` が原子的になり、どちらも定義上ありえなくなる。
 ///
-/// 両方 `None`（= どちらも「すべて」）は**グラフを描かない正当な状態**。
+/// 両方 `None`（= どちらも未選択）は**体重の推移だけを出す**正当な状態。
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Pick {
     pub group: Option<GroupId>,
@@ -1932,16 +1992,17 @@ impl Pick {
                 .is_some_and(|e| e.group_id == crate::presets::CARDIO_GROUP)
     }
 
-    /// 部位か種目のどちらかが選ばれているか。グラフを出すかどうかの判定に使う。
+    /// 部位か種目のどちらかが選ばれているか。種目・部位のグラフを出すか、
+    /// 体重の推移だけを出すか（両方未選択）の判定に使う。
     pub fn is_set(self) -> bool {
         self.group.is_some() || self.exercise.is_some()
     }
 
     /// 部位セレクタを操作したときの新しい組。
     ///
-    /// ★ **その部位に属さない種目は落とす。** `group` が `None`（すべて）なら種目も
-    ///   必ず落ちる。「部位はすべて・種目は懸垂」のように 2 つのセレクタが食い違って
-    ///   見える状態を作らないため（部位の「すべて」は絞り込みの解除ではなくリセット）。
+    /// ★ **その部位に属さない種目は落とす。** `group` が `None`（未選択）なら種目も
+    ///   必ず落ちる。「部位は未選択・種目は懸垂」のように 2 つのセレクタが食い違って
+    ///   見える状態を作らないため（部位を未選択に戻すのは絞り込みの解除ではなくリセット）。
     pub fn with_group(self, db: &Db, group: Option<GroupId>) -> Pick {
         let exercise = group.and_then(|g| {
             self.exercise
@@ -1953,12 +2014,12 @@ impl Pick {
     /// 種目セレクタを操作したときの新しい組。
     ///
     /// ★ **部位はその種目の所属で必ず上書きする**（種目から部位は一意に決まる）。
-    ///   知らない種目 ID（消された種目 / 手で編集された保存値）は「すべて」に落とし、
-    ///   部位だけ残す。`None`（すべて）も同じ腕に落ちる。
+    ///   知らない種目 ID（消された種目 / 手で編集された保存値）は未選択に落とし、
+    ///   部位だけ残す。`None`（未選択）も同じ腕に落ちる。
     ///
     /// ★ **所属部位が `Db` に無ければ `group` は `None`。** 宙に浮いた `group_id` を
     ///   そのまま入れると、どの `<option>` にも当たらず部位セレクタが黙って先頭
-    ///   （「すべて」）に落ち、`pick` と表示が食い違う。`None` なら表示と一致し、
+    ///   （未選択）に落ち、`pick` と表示が食い違う。`None` なら表示と一致し、
     ///   種目リストも絞られない（絞る部位が無いのだから正しい）。
     pub fn with_exercise(self, db: &Db, exercise: Option<ExerciseId>) -> Pick {
         match exercise.and_then(|ex| db.exercise(ex)) {
@@ -2040,7 +2101,7 @@ pub fn progress_candidate_groups(db: &Db) -> Vec<GroupId> {
 /// 保存が無いときの既定。**記録がある先頭の種目**（部位はその所属で埋まる）。
 ///
 /// ★ 部位ではなく種目を既定にするのは、この画面の主眼が種目別の仕事量だから
-///   （改修前の `Options::first` と同じ規則）。記録が 1 件も無ければ両方「すべて」。
+///   （改修前の `Options::first` と同じ規則）。記録が 1 件も無ければ両方未選択。
 pub fn default_pick(db: &Db) -> Pick {
     Pick::default().with_exercise(db, progress_candidates(db).first().copied())
 }
@@ -2051,11 +2112,17 @@ pub fn default_pick(db: &Db) -> Pick {
 /// （[`history_count`] が `Option<i64>` を受けるのと同じ理由）。JSON にどんな文字列が
 /// 入っていてもパースを落とさず、検証をここ（ホストのテストが届く側）でやる。
 ///
+/// ★ **`weight` が true なら体重だけの表示（[`Pick::default`]）。** 最後に体重だけを
+///   見ていたなら、保存された部位・種目が残っていてもそちらを戻す。
+/// ★ **`weight` が false で両方未選択なら既定**（保存が無い人は記録がある先頭の種目から
+///   始まる）。体重だけの表示を既定に倒すことはしない。
 /// ★ **種目が生きていれば種目が勝つ**（部位はその所属で埋め直す）。保存された部位と
 ///   食い違っていても種目に寄せる — 部位は種目から一意に決まるので、食い違いは
 ///   保存後に種目が別の部位へ移されたことしか意味しない。
-/// ★ **両方「すべて」は既定に倒す。** 案内文だけの画面を復元して見せる価値がない。
-pub fn restore_pick(db: &Db, group: Option<&str>, exercise: Option<&str>) -> Pick {
+pub fn restore_pick(db: &Db, group: Option<&str>, exercise: Option<&str>, weight: bool) -> Pick {
+    if weight {
+        return Pick::default();
+    }
     let ex = exercise
         .and_then(|s| s.parse::<ExerciseId>().ok())
         .filter(|id| progress_candidates(db).contains(id));
@@ -2075,7 +2142,7 @@ pub fn restore_pick(db: &Db, group: Option<&str>, exercise: Option<&str>) -> Pic
 }
 
 /// 選んだ組の推移。種目が入っていればその種目、部位だけならその部位の合算、
-/// どちらも「すべて」なら空。
+/// どちらも未選択なら空（体重だけの表示は系列を使わない）。
 ///
 /// ★ グラフ側と記録テーブル側で同じ `match` を 2 度書かないための 1 本。
 pub fn pick_series(
@@ -5744,6 +5811,96 @@ mod tests {
         assert_eq!(MAX_HISTORY, 3, "5 件はカードが破裂するので 3 で止める");
     }
 
+    #[test]
+    fn page_window_splits_the_rows_and_clamps_the_page() {
+        let w = |total, page, size| page_window(total, page, size);
+        assert_eq!(
+            w(0, 0, 10),
+            PageWindow {
+                start: 0,
+                end: 0,
+                page: 0,
+                pages: 0
+            }
+        );
+        assert_eq!(
+            w(9, 0, 10),
+            PageWindow {
+                start: 0,
+                end: 9,
+                page: 0,
+                pages: 1
+            }
+        );
+        assert_eq!(
+            w(10, 0, 10),
+            PageWindow {
+                start: 0,
+                end: 10,
+                page: 0,
+                pages: 1
+            }
+        );
+        assert_eq!(
+            w(11, 1, 10),
+            PageWindow {
+                start: 10,
+                end: 11,
+                page: 1,
+                pages: 2
+            }
+        );
+        assert_eq!(
+            w(37, 3, 10),
+            PageWindow {
+                start: 30,
+                end: 37,
+                page: 3,
+                pages: 4
+            }
+        );
+        // 最終ページを越えた指定は最終ページへ寄せる（件数を増やしたときの保険）
+        assert_eq!(
+            w(37, 9, 10),
+            PageWindow {
+                start: 30,
+                end: 37,
+                page: 3,
+                pages: 4
+            }
+        );
+        assert_eq!(
+            w(120, 2, 50),
+            PageWindow {
+                start: 100,
+                end: 120,
+                page: 2,
+                pages: 3
+            }
+        );
+        // size 0 は 1 に上げる（0 除算しない）
+        assert_eq!(
+            w(2, 1, 0),
+            PageWindow {
+                start: 1,
+                end: 2,
+                page: 1,
+                pages: 2
+            }
+        );
+    }
+
+    #[test]
+    fn page_size_accepts_only_the_listed_sizes() {
+        assert_eq!(page_size(None), 10, "未設定は 10");
+        for n in PAGE_SIZES {
+            assert_eq!(page_size(Some(n as i64)), n, "選択肢はそのまま");
+        }
+        for saved in [15, 0, -1, i64::MAX, i64::MIN, 9999] {
+            assert_eq!(page_size(Some(saved)), 10, "{saved} は既定へ");
+        }
+    }
+
     // ── 並び替え ────────────────────────────────────────────────────────────
 
     /// その日のログの種目 ID を並び順のまま取り出す。
@@ -6978,7 +7135,7 @@ mod tests {
     fn default_pick_is_empty_when_nothing_is_recorded() {
         let p = default_pick(&test_db());
         assert_eq!(p, Pick::default());
-        assert!(!p.is_set(), "両方すべては「選ばれていない」");
+        assert!(!p.is_set(), "両方未選択は「選ばれていない」");
     }
 
     /// 既定値の規則とセレクタの並びが 2 箇所に分かれていないことを固定する。
@@ -7015,7 +7172,7 @@ mod tests {
 
     /// 所属部位が `Db` から消えた種目（`migrate` / `merge_db` が宙に浮いた参照を
     /// 残すので実在しうる）。部位に入れると、どの `<option>` にも当たらず
-    /// セレクタが黙って「すべて」へ落ちて `Pick` と表示が食い違う。
+    /// セレクタが黙って未選択へ落ちて `Pick` と表示が食い違う。
     #[test]
     fn picking_an_exercise_whose_group_is_gone_leaves_the_group_unset() {
         let mut db = picks_db();
@@ -7045,7 +7202,12 @@ mod tests {
     fn restore_pick_leaves_the_group_unset_for_an_orphaned_exercise() {
         let mut db = picks_db();
         db.groups.retain(|x| x.id != g(2));
-        let p = restore_pick(&db, Some(&g(2).to_string()), Some(&e(20).to_string()));
+        let p = restore_pick(
+            &db,
+            Some(&g(2).to_string()),
+            Some(&e(20).to_string()),
+            false,
+        );
         assert_eq!(
             p,
             Pick {
@@ -7092,10 +7254,10 @@ mod tests {
         );
     }
 
-    /// 部位の「すべて」は絞り込みの解除ではなくリセット。2 つのセレクタが
-    /// 食い違って見える状態（部位=すべて / 種目=懸垂）を作らない。
+    /// 部位を未選択に戻すのは絞り込みの解除ではなくリセット。2 つのセレクタが
+    /// 食い違って見える状態（部位=未選択 / 種目=懸垂）を作らない。
     #[test]
-    fn switching_the_group_to_all_clears_the_exercise() {
+    fn switching_the_group_to_unset_clears_the_exercise() {
         let db = picks_db();
         let p = default_pick(&db).with_group(&db, None);
         assert_eq!(p, Pick::default());
@@ -7104,7 +7266,12 @@ mod tests {
     #[test]
     fn restore_pick_returns_the_saved_exercise_and_its_group() {
         let db = picks_db();
-        let p = restore_pick(&db, Some(&g(2).to_string()), Some(&e(20).to_string()));
+        let p = restore_pick(
+            &db,
+            Some(&g(2).to_string()),
+            Some(&e(20).to_string()),
+            false,
+        );
         assert_eq!(
             p,
             Pick {
@@ -7117,7 +7284,7 @@ mod tests {
     #[test]
     fn restore_pick_keeps_a_group_only_selection() {
         let db = picks_db();
-        let p = restore_pick(&db, Some(&g(2).to_string()), None);
+        let p = restore_pick(&db, Some(&g(2).to_string()), None, false);
         assert_eq!(
             p,
             Pick {
@@ -7131,7 +7298,12 @@ mod tests {
     #[test]
     fn restore_pick_prefers_the_saved_exercise_over_a_disagreeing_saved_group() {
         let db = picks_db();
-        let p = restore_pick(&db, Some(&g(2).to_string()), Some(&e(10).to_string()));
+        let p = restore_pick(
+            &db,
+            Some(&g(2).to_string()),
+            Some(&e(10).to_string()),
+            false,
+        );
         assert_eq!(p.group, Some(g(1)), "ベンチプレスの所属である胸に寄る");
         assert_eq!(p.exercise, Some(e(10)));
     }
@@ -7140,7 +7312,12 @@ mod tests {
     fn restore_pick_ignores_an_exercise_that_no_longer_has_records() {
         let db = picks_db();
         // e(999) は候補に無い。部位だけが残る
-        let p = restore_pick(&db, Some(&g(2).to_string()), Some(&e(999).to_string()));
+        let p = restore_pick(
+            &db,
+            Some(&g(2).to_string()),
+            Some(&e(999).to_string()),
+            false,
+        );
         assert_eq!(
             p,
             Pick {
@@ -7155,7 +7332,7 @@ mod tests {
         let db = picks_db();
         // 脚(g3) は候補に無いので既定へ倒れる
         assert_eq!(
-            restore_pick(&db, Some(&g(3).to_string()), None),
+            restore_pick(&db, Some(&g(3).to_string()), None, false),
             default_pick(&db)
         );
     }
@@ -7167,7 +7344,7 @@ mod tests {
         let db = picks_db();
         for raw in ["", "not-an-id", "7", "zzzzzzzzzzzzz", "0000000000000"] {
             assert_eq!(
-                restore_pick(&db, Some(raw), Some(raw)),
+                restore_pick(&db, Some(raw), Some(raw), false),
                 default_pick(&db),
                 "壊れた保存値 {raw:?} は既定へ落ちる"
             );
@@ -7188,14 +7365,34 @@ mod tests {
             Pick::default().with_exercise(&db, Some(e(20))),
         ] {
             let (g_raw, e_raw) = p.ids();
-            assert_eq!(restore_pick(&db, g_raw.as_deref(), e_raw.as_deref()), p);
+            assert_eq!(
+                restore_pick(&db, g_raw.as_deref(), e_raw.as_deref(), false),
+                p
+            );
         }
     }
 
     #[test]
     fn restore_pick_falls_back_to_the_default_when_nothing_is_saved() {
         let db = picks_db();
-        assert_eq!(restore_pick(&db, None, None), default_pick(&db));
+        assert_eq!(restore_pick(&db, None, None, false), default_pick(&db));
+    }
+
+    /// 体重だけの表示は保存された部位・種目が生きていても戻す（既定へ倒さない）。
+    #[test]
+    fn restore_pick_is_empty_when_the_weight_only_view_was_saved() {
+        let db = picks_db();
+        let p = restore_pick(&db, Some(&g(2).to_string()), Some(&e(20).to_string()), true);
+        assert_eq!(p, Pick::default(), "体重だけの表示は未選択の組で戻る");
+    }
+
+    /// 両方未選択で体重の表示でもないなら既定（記録がある先頭の種目）に戻る。
+    /// 保存が無い人の初期表示をここで固定する。
+    #[test]
+    fn restore_pick_defaults_when_both_are_unset_and_not_weight_only() {
+        let db = picks_db();
+        assert_eq!(restore_pick(&db, None, None, false), default_pick(&db));
+        assert!(default_pick(&db).is_set(), "記録があれば既定は種目を指す");
     }
 
     #[test]

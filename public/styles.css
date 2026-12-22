@@ -2211,6 +2211,62 @@ h3 {
   font-variant-numeric: tabular-nums;
 }
 
+/* ★ ページ送りで表の上端へ戻すとき（`scroll_to_id`）の空け。見出しが画面端に貼り付かない */
+.records {
+  scroll-margin-top: 12px;
+}
+
+/* 表の下のページ送り。端末幅が狭いと 2 行に折れ、右寄せのボタンは親指に近い右下に来る */
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 10px;
+}
+
+.pager-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.pager-size-select {
+  width: auto;
+}
+
+.pager-range {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pager-btns {
+  display: flex;
+  gap: 6px;
+}
+
+/* 44×44px を保つ（タップターゲット）。端では線の色へ落として押せないと分かるようにする */
+.pager-btn {
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--accent);
+}
+
+.pager-btn:disabled {
+  border-color: var(--line);
+  color: var(--line);
+}
+
 /* ── カレンダータブ ─────────────────────────────────────────────────────── */
 
 /* ★ この節はレイアウトを持たない。

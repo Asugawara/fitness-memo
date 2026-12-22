@@ -3,7 +3,11 @@
 - **状態**: 採用
 - **日付**: 2026-08-25
 - **カテゴリ**: ux
-- **関連**: [UI の状態に `Db` の ID を置いてよい条件を決める（寛容な受け口と既定への受け皿）](../storage/db-ids-in-ui-state-behind-a-fallback.md)（最後の選択を保存する根拠）, [指標を種目の属性ではなくグラフの表示設定にする](../data-model/metric-is-a-view-setting.md), [体重を推移グラフの第2軸に常時重ねる](body-weight-second-axis-always-on.md), [種目タブを部位の折りたたみ一覧にし、1 つだけ開く](menu-groups-as-single-open-accordion.md)（同じ「部位で畳んで届かせる」判断）, [グラフの座標計算を `chart_layout` に切り出してテスト可能にする](../architecture/chart-layout-as-a-testable-module.md)
+- **関連**: [UI の状態に `Db` の ID を置いてよい条件を決める（寛容な受け口と既定への受け皿）](../storage/db-ids-in-ui-state-behind-a-fallback.md)（最後の選択を保存する根拠）, [指標を種目の属性ではなくグラフの表示設定にする](../data-model/metric-is-a-view-setting.md), [体重を推移グラフの第2軸に常時重ねる](body-weight-second-axis-always-on.md), [種目タブを部位の折りたたみ一覧にし、1 つだけ開く](menu-groups-as-single-open-accordion.md)（同じ「部位で畳んで届かせる」判断）, [グラフの座標計算を `chart_layout` に切り出してテスト可能にする](../architecture/chart-layout-as-a-testable-module.md), [推移タブで部位も種目も選ばないときは体重の推移を出す](progress-weight-when-nothing-picked.md)（両方未選択の扱い・保存・先頭の文言を改訂）
+
+> **一部改訂。** 表の「両方すべて」の行（「部位か種目を選んでください」）と、「両方『すべて』は既定に倒す」は、
+> [推移タブで部位も種目も選ばないときは体重の推移を出す](progress-weight-when-nothing-picked.md) で
+> 「体重の推移だけを出す」に置き換わった。先頭の文言も「すべて」から「部位を選ぶ」「種目を選ぶ」「全種目の合計」に変わった。本文は当時の判断の記録として消さない。
 
 ## 背景
 

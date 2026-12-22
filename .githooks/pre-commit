@@ -82,6 +82,7 @@ trunk build                                   # debug / 差分ビルド
 #   `pre-merge-commit` で、それは .githooks/ に置いていない（GitHub 上の
 #   マージはそもそもローカル hook を通らない）。したがって rebase / マージ後の
 #   図のドリフトを捕まえるのは **release.sh の `shots.mjs --check` だけ**。
+# ★ この値は .githooks/pre-push にも同じものがある。**片方を直したらもう片方も直す。**
 UI_PATHS='^src/|^index\.html$|^public/styles\.css$|^public/manual/|^public/whatsnew/|^assets/icons/|^scripts/shots\.mjs$|^package(-lock)?\.json$'
 
 if [ "${SHOTS:-1}" != "0" ] && git diff --cached --name-only -z | tr '\0' '\n' | grep -Eq "$UI_PATHS"; then

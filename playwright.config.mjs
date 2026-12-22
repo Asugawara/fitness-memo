@@ -41,6 +41,10 @@ function normalizeBase(base) {
 //     失敗した 1 回目そのものは記録されない。再試行でも落ちたときに playwright-report で追える
 const CI = !!process.env.CI;
 
+// project の振り分け。harness は専用、update-from-live は本番の版が要るので、どちらも通常の project からは外す
+const UPDATE_FROM_LIVE_SPEC = /update-from-live\.spec\.mjs$/;
+const NOT_IN_MAIN_PROJECTS = /harness\.spec\.mjs$|update-from-live\.spec\.mjs$/;
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -72,8 +76,14 @@ export default defineConfig({
     // 起動する（e2e/harness.spec.mjs 参照）。他 project と並列実行するとポートが
     // 衝突するので、この project だけに限定し、他 project からは除外する
     { name: 'harness', testMatch: /harness\.spec\.mjs$/ },
-    { name: 'chromium', testIgnore: /harness\.spec\.mjs$/, use: { ...devices['Desktop Chrome'] } },
-    { name: 'iPhone 15 Pro', testIgnore: /harness\.spec\.mjs$/, use: { ...devices['iPhone 15 Pro'] } },
-    { name: 'Pixel 7', testIgnore: /harness\.spec\.mjs$/, use: { ...devices['Pixel 7'] } },
+    { name: 'chromium', testIgnore: NOT_IN_MAIN_PROJECTS, use: { ...devices['Desktop Chrome'] } },
+    { name: 'iPhone 15 Pro', testIgnore: NOT_IN_MAIN_PROJECTS, use: { ...devices['iPhone 15 Pro'] } },
+    { name: 'Pixel 7', testIgnore: NOT_IN_MAIN_PROJECTS, use: { ...devices['Pixel 7'] } },
+    // 今の本番の版（dist-live/）から更新する spec。ほかの spec と前提が違う（本番の版と
+    // /fitness-memo/ 向けのビルドが要る）ので、専用の project でだけ走らせる。
+    // .githooks/pre-commit は chromium と harness だけを回すので、コミットのたびには走らない。
+    // 手元の実行の仕方は README.md の「テスト」を参照
+    { name: 'update-chromium', testMatch: UPDATE_FROM_LIVE_SPEC, use: { ...devices['Pixel 7'] } },
+    { name: 'update-webkit', testMatch: UPDATE_FROM_LIVE_SPEC, use: { ...devices['iPhone 15 Pro'] } },
   ],
 });

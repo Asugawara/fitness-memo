@@ -490,6 +490,12 @@ struct UiState {
     progress_group: Option<String>,
     #[serde(default)]
     progress_exercise: Option<String>,
+    /// 推移タブで最後に体重だけの表示を見ていたか（部位も種目も未選択のとき `true`）。
+    /// `progress_group` / `progress_exercise` と必ず一緒に書く（`save_progress_pick` が 1 回で書く）。
+    ///
+    /// ★ 消えても（古い版の保存・既定値の `false`）既定の種目に戻るだけ。
+    #[serde(default)]
+    progress_weight: bool,
     /// 既読の最大お知らせ番号。`None` は「まだ何も記録していない」。
     ///
     /// ★ `Option<u32>` ではなく `Option<i64>` で持つ。`lang` / `history` とまったく
@@ -695,25 +701,26 @@ pub fn save_weight_lines(w: core::WeightLines) {
     });
 }
 
-/// 推移タブで最後に見ていた対象の**生の保存値** `(部位, 種目)`。
+/// 推移タブで最後に見ていた対象の**生の保存値** `(部位, 種目, 体重だけか)`。
 ///
 /// ★ ここでは解かない。`Id` へのパースと「今も候補にあるか」の検証は
 ///   `core::restore_pick` がやる（ホストの `cargo test` が届く側に寄せる）。
-pub fn saved_progress_pick() -> (Option<String>, Option<String>) {
+pub fn saved_progress_pick() -> (Option<String>, Option<String>, bool) {
     let ui = ui_state();
-    (ui.progress_group, ui.progress_exercise)
+    (ui.progress_group, ui.progress_exercise, ui.progress_weight)
 }
 
-/// 推移タブの対象を保存する。
+/// 推移タブの対象を保存する。部位も種目も無いときは「体重だけ」を `true` で残す。
 ///
 /// クリック 1 回きりなので debounce しない（`save_lang` と同じ）。
 ///
-/// ★ **部位と種目を必ず一緒に書く。** setter を 2 本に分けると、
+/// ★ **部位・種目・体重だけの印を必ず一緒に書く。** setter を分けると、
 ///   読む → 差し替える → 書き戻す を 2 回やる間に、`Pick` の不変条件が破れた組
-///   （別の部位の種目）が `localStorage` に残る瞬間ができる。
+///   （別の部位の種目）や、「体重だけ」と組の食い違いが `localStorage` に残る瞬間ができる。
 pub fn save_progress_pick(p: core::Pick) {
     update_ui(|u| {
         (u.progress_group, u.progress_exercise) = p.ids();
+        u.progress_weight = !p.is_set();
     });
 }
 

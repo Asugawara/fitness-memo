@@ -77,6 +77,7 @@ GitHub Pages の branch deploy は公開ディレクトリが `/` か `/docs` �
 | [Service Worker はシェル全体を BUILD_ID で原子的に入れ替える](pwa/sw-atomic-shell-swap.md) | 採用 |
 | [fetch ハンドラで navigate を明示分岐する](pwa/sw-explicit-navigate-branch.md) | 採用 |
 | [visible 復帰で `reg.update()` を呼ぶ](pwa/sw-update-on-visible.md) | 採用 |
+| [今の本番の版からの更新を、main への PR の CI で確かめる](pwa/update-tested-from-the-live-version.md) | 採用 |
 | [開発サーバ（ポート 8080）では SW を登録しない](pwa/no-sw-in-dev.md) | 採用 |
 | [キーボード表示中はボトムタブを隠す](pwa/hide-tabs-when-keyboard-open.md) | 採用 |
 | [manifest の URL を全て相対にする](pwa/manifest-relative-urls.md) | 採用 |
@@ -142,7 +143,7 @@ GitHub Pages の branch deploy は公開ディレクトリが `/` か `/docs` �
 |---|---|
 | [GitHub Pages の branch deploy（`release` / `docs`）を使う](deploy/github-pages-branch-deploy.md) | 置換済み → [CI と公開を GitHub Actions で行う](deploy/ci-and-deploy-in-github-actions.md) |
 | [ワークフローファイルを書かない（Actions 機能は無効化しない）](deploy/no-workflow-files.md) | 置換済み → [CI と公開を GitHub Actions で行う](deploy/ci-and-deploy-in-github-actions.md) |
-| [CI と公開を GitHub Actions で行う（main への PR で重い検証、release への merge で公開）](deploy/ci-and-deploy-in-github-actions.md) | 採用 |
+| [CI と公開を GitHub Actions で行う（main への PR で重い検証、release への merge で公開）](deploy/ci-and-deploy-in-github-actions.md) | 採用（2026-12-22 に追記） |
 | [`release` を `main` から派生させ orphan 運用にしない](deploy/release-branch-from-main.md) | 採用（2026-12-22 に追記） |
 | [マージ方式を merge コミットのみに固定する](deploy/force-merge-commit-only.md) | 採用（2026-12-22 に追記） |
 | [CI を `.githooks/pre-commit` で回す](deploy/ci-in-pre-commit.md) | 採用（2026-12-22 に追記） |

@@ -1,4 +1,4 @@
-# main への PR の検証。重い検証（WebKit / Pixel 7 の E2E）はここだけで走らせ、
+# main への PR の検証。重い検証（WebKit / Pixel 7 の E2E と、本番からの更新）はここだけで走らせ、
 # release への公開（release.yml）では繰り返さない。protect-main が ci-ok を必須にするので、
 # main の中身は必ずここを通ったものになる。
 name: ci
@@ -90,6 +90,13 @@ jobs:
           - name: Pixel 7
             id: pixel7
             project1: Pixel 7
+          # 今の本番の版 → この PR の版の更新（adr/pwa/update-tested-from-the-live-version.md）。
+          # 本番の版が壊れていて直す PR まで落ちるときは、その PR でこの 1 要素を外し、公開後に戻す
+          - name: 本番からの更新
+            id: update
+            project1: update-chromium
+            project2: update-webkit
+            live: true
     name: e2e (${{ matrix.name }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -101,6 +108,10 @@ jobs:
           path: dist-release
       # Node はイメージに入っている
       - run: npm ci
+      # テストと手順を分ける。ここで落ちたら、アプリではなく本番サイトの側の問題
+      - name: 本番の版を取得
+        if: matrix.live
+        run: node scripts/fetch-live.mjs https://asugawara.github.io/fitness-memo/ dist-live
       - name: Playwright
         env:
           CI: "1"
@@ -117,6 +128,7 @@ jobs:
           path: |
             playwright-report
             test-results
+            dist-live
           if-no-files-found: ignore
           retention-days: 7
 

@@ -103,7 +103,7 @@ sh scripts/gen-og.sh      # public/og.png (1200x630) + assets/social-preview.png
 | Persistence | The whole JSON under a single `localStorage` key, `fitness-memo/v3` (older `v2` / `v1` are read-only fallbacks) |
 | CSS | One plain CSS file plus custom properties. Release builds are minified by trunk's built-in lightningcss — 115KB of source (mostly Japanese design comments) ships as 27KB ([Move the licence notices out of comments so trunk can minify](adr/architecture/minify-with-licenses-outside-comments.md)) |
 | Deploy | GitHub Pages, published by `.github/workflows/release.yml` when a merge commit lands on the `release` branch |
-| CI | GitHub Actions (`.github/workflows/ci.yml`) on every PR into `main`: fmt, clippy, tests, the production build, and E2E on three devices. Locally, `.githooks/pre-commit` and `.githooks/pre-push` run the fast checks and the screenshot drift check |
+| CI | GitHub Actions (`.github/workflows/ci.yml`) on every PR into `main`: fmt, clippy, tests, the production build, and E2E on three devices, plus the update test from the live version. Locally, `.githooks/pre-commit` and `.githooks/pre-push` run the fast checks and the screenshot drift check |
 
 The UI layer (whatever depends on `leptos` / `web-sys`) lives under `[target.'cfg(target_arch = "wasm32")'.dependencies]`, so `cargo test` never builds leptos's dependency graph for the host. Pure logic is concentrated in `src/core.rs` (calculations over `Db`), `src/chart_layout.rs` (chart geometry) and `src/i18n.rs` (the string tables) — that is what the unit tests cover.
 
@@ -141,6 +141,14 @@ cargo test                              # pure logic in src/core.rs and src/i18n
 trunk build                             # produces dist/, which the E2E suite serves
 npx playwright test --project=chromium  # the light E2E pass
 npx playwright test                     # every project (Chromium / iPhone 15 Pro (WebKit) / Pixel 7)
+```
+
+`e2e/update-from-live.spec.mjs` checks whether a device that opened today's live release can update to the build in your checkout. In CI it runs on every PR into `main`. Locally it is skipped when `dist-live/` or a `/fitness-memo/` build is missing, so run it with the three lines below. Details: [Testing updates from the live version in CI](adr/pwa/update-tested-from-the-live-version.md).
+
+```sh
+node scripts/fetch-live.mjs https://asugawara.github.io/fitness-memo/ dist-live
+trunk build --release --locked --public-url /fitness-memo/ --dist dist-release
+DIST_DIR=dist-release npx playwright test --project=update-chromium --project=update-webkit
 ```
 
 `.githooks/pre-commit` first guards against `docs/` sneaking into `main`, then runs `cargo fmt --all -- --check` → `cargo clippy --target wasm32-unknown-unknown --all-features -- -D warnings` → `cargo test` → `trunk build` → (on a commit that touches a UI-affecting path) `node scripts/shots.mjs --only=manual,whatsnew` → `npx playwright test --project=chromium --project=harness`. In an emergency, `SKIP_HOOKS=1 git commit` skips the whole hook; `SHOTS=0 git commit` is narrower and skips only the reshoot, leaving fmt / clippy / test / build / E2E running — use it when the screenshots themselves are broken or you want to commit the code and the figures separately.

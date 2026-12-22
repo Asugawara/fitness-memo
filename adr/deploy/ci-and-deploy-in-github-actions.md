@@ -5,6 +5,10 @@
 - **カテゴリ**: deploy
 - **関連**: [ワークフローファイルを書かない（ただし Actions 機能は無効化しない）](no-workflow-files.md), [GitHub Pages の branch deploy（`release` / `docs`）を使う](github-pages-branch-deploy.md), [CI を `.githooks/pre-commit` で回す](ci-in-pre-commit.md), [`release` を `main` から派生させ orphan 運用にしない](release-branch-from-main.md), [マージ方式を merge コミットのみに固定する](force-merge-commit-only.md), [UI 関連パスを触ったコミットでだけスクリーンショットを撮り直す](screenshots-in-pre-commit-on-ui-paths.md)
 
+> **追記（2026-12-22。`e2e` に「本番からの更新」のジョブを足した）**
+> - `ci.yml` の `e2e` に「本番からの更新」のジョブを足した。今の本番サイトから版を取り、その版から、この PR の版へ更新できるかを確かめる。
+> - 本番の版を本番サイトから取るので、**本番サイトが落ちていると `main` へのマージが止まる**（[今の本番の版からの更新を、main への PR の CI で確かめる](../pwa/update-tested-from-the-live-version.md)）。
+
 ## 背景
 
 2026-08-08 の 2 本の ADR は「`.github/workflows/` を書かない」を決めていた。CI は `.githooks/pre-commit` だけで回し、公開は手元で `scripts/release.sh` を実行したときだけ重い検証（WebKit・Pixel 7・図のずれ）を走らせていた。その結果:

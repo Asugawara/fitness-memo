@@ -14,6 +14,9 @@ const REPO_ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const ROOT = normalize(process.env.STATIC_ROOT || join(REPO_ROOT, process.env.DIST_DIR || 'dist'));
 const PORT = Number(process.env.PORT || 4173);
 const BASE = normalizeBase(process.env.E2E_BASE || '/');
+// 本番（GitHub Pages）が返す max-age=600 を再現するためのフック。渡したときだけ付ける。
+// HTTP キャッシュが原因の白画面は、これが無いと再現しない（e2e/update-from-live.spec.mjs）
+const CACHE_CONTROL = process.env.STATIC_CACHE_CONTROL;
 
 function normalizeBase(base) {
   let b = base.startsWith('/') ? base : `/${base}`;
@@ -64,7 +67,9 @@ const server = createServer(async (req, res) => {
 
   try {
     const data = await readFile(filePath);
-    res.writeHead(200, { 'Content-Type': MIME[extname(filePath)] || 'application/octet-stream' });
+    const headers = { 'Content-Type': MIME[extname(filePath)] || 'application/octet-stream' };
+    if (CACHE_CONTROL) headers['Cache-Control'] = CACHE_CONTROL;
+    res.writeHead(200, headers);
     res.end(data);
   } catch {
     res.writeHead(404).end('Not Found');

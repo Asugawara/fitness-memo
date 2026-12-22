@@ -1,0 +1,97 @@
+# release ブランチへのマージで本番（GitHub Pages）へ公開する。
+# 重い E2E はここでは走らせない。protect-main が ci-ok を必須にしているので、
+# main の中身は PR で検証済み。ここでは「マージされたのが main のコミットそのもの」
+# であることだけを確かめ、ビルド → 公開 → 本番の全ファイル照合まで行う。
+name: release
+
+on:
+  push:
+    branches: [release]
+
+permissions:
+  contents: read
+
+# 公開は 1 度に 1 つ。走っている公開を途中で止めると本番が半端になるので止めない
+concurrency:
+  group: pages-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      # 再実行で同名の成果物が 2 つになると deploy-pages が失敗する。
+      # attempt を名前に入れ、output で渡せば deploy だけ再実行しても元の成果物を指す
+      pages: github-pages-${{ github.run_attempt }}
+      site: site-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # release へは「main を merge コミットで取り込んだ PR」だけが入る前提。
+      # 2 番目の親が main の履歴にあり、docs/ 以外の中身がそれと同じなら、
+      # PR で検証したものがそのまま公開される
+      - name: マージ元が main のコミットであることを確認
+        run: |
+          git rev-parse --verify --quiet 'HEAD^2' >/dev/null || {
+            echo "::error::HEAD が merge コミットではありません。merge コミットでマージしてください"
+            exit 1
+          }
+          git merge-base --is-ancestor 'HEAD^2' origin/main || {
+            echo "::error::マージ元が origin/main の履歴にありません。公開しません"
+            exit 1
+          }
+          git diff --quiet 'HEAD^2' HEAD -- . ':!docs' || {
+            echo "::error::docs/ 以外に main と違う内容があります。公開しません"
+            git diff --stat 'HEAD^2' HEAD -- . ':!docs'
+            exit 1
+          }
+
+      - uses: ./.github/actions/build-site
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-${{ github.run_attempt }}
+          path: dist-release
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
+
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          name: github-pages-${{ github.run_attempt }}
+          path: dist-release
+          retention-days: 30
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: ${{ needs.build.outputs.pages }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.build.outputs.site }}
+          path: dist-release
+      # 公開できたつもりで古い版が配信され続ける事故を、本番の全ファイルで確かめる
+      - name: 本番と成果物を照合
+        run: node scripts/verify-live.mjs dist-release https://asugawara.github.io/fitness-memo/

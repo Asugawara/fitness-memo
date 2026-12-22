@@ -27,6 +27,10 @@ use leptos::prelude::*;
 
 pub const CHEVRON_RIGHT: &str = include_str!("../../assets/icons/chevron-right.svg");
 pub const CHEVRON_LEFT: &str = include_str!("../../assets/icons/chevron-left.svg");
+/// 記録テーブルのページ送りの「最初へ」「最後へ」。[`CHEVRON_LEFT`] / [`CHEVRON_RIGHT`] を
+/// 二重にしたもので、1 つ = 1 ページ、二重 = 端まで、と読めるように分ける。
+pub const CHEVRONS_LEFT: &str = include_str!("../../assets/icons/chevrons-left.svg");
+pub const CHEVRONS_RIGHT: &str = include_str!("../../assets/icons/chevrons-right.svg");
 pub const PENCIL: &str = include_str!("../../assets/icons/pencil.svg");
 pub const X: &str = include_str!("../../assets/icons/x.svg");
 /// エクスポート（端末の外へ出す）。★ 矢印の向きが上下で対になるので [`DOWNLOAD`] と

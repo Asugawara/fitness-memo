@@ -651,14 +651,14 @@ pub struct Progress {
     /// 対象セレクタ 2 つの `aria-label`。見えるラベルは置かないのでここだけが頼り
     pub pick_group: &'static str,
     pub pick_exercise: &'static str,
-    /// 各セレクタの先頭（絞り込みなし）。
-    ///
-    /// ★ 両方を「すべて」の 1 語にしない。2 つの select が横に並ぶので、
-    ///   同じ語だとどちらの「すべて」か取り違える
-    pub all_groups: &'static str,
-    pub all_exercises: &'static str,
-    /// 部位も種目も選ばれていないときにグラフの代わりに出す案内
-    pub pick_hint: &'static str,
+    /// 部位セレクタの先頭（部位を選んでいない）。「すべて」ではない — 選ぶと体重の推移だけが出る状態
+    pub group_placeholder: &'static str,
+    /// 種目セレクタの先頭（部位を選んでいない）。種目が決まっていないことを言う
+    pub exercise_placeholder: &'static str,
+    /// 種目セレクタの先頭（部位を選んでいる）。その部位の全種目を日ごとに足した 1 本を指す
+    pub group_total: &'static str,
+    /// 部位も種目も選んでいない（体重の推移だけを出している）ときに、グラフ下へ添える 1 行
+    pub weight_only_note: &'static str,
     /// 種目セレクタの `<optgroup>` の見出し
     pub optgroup_exercises: &'static str,
     pub optgroup_archived: &'static str,
@@ -673,9 +673,9 @@ pub struct Progress {
     pub pick_label: &'static str,
     /// ラベルのチップ行の先頭（絞り込みなし）。
     ///
-    /// ★ **`period_all` / `all_groups` / `all_exercises` と同語にしない。**
-    ///   期間の「全期間」/"All" と 2 つのセレクタの「すべての〜」がすぐ隣に並ぶので、
-    ///   同じ語だとどれの「すべて」か取り違える（`all_groups` の ★ と同じ理由）。
+    /// ★ **`group_placeholder` / `exercise_placeholder` / `group_total` / `period_all` と同語にしない。**
+    ///   期間の「全期間」/"All" と 2 つのセレクタの先頭がすぐ隣に並ぶので、
+    ///   同じ語だとどれの「すべて」か取り違える（`group_placeholder` の ★ と同じ理由）。
     ///
     /// ★ 記録タブのチップ行の「指定なし」/"Any" とも別語。あちらのチップは
     ///   **今日のログの宛先**も兼ねるので「絞らない」ではなく「付けない」で、
@@ -699,6 +699,15 @@ pub struct Progress {
     pub col_metric: &'static str,
     /// グラフに 1 点も無い
     pub chart_empty: &'static str,
+    /// 記録テーブルのページ送りの `aria-label`（ボタンは見た目が記号なので、ここだけが頼り）。
+    /// 範囲の表示（`1 – 10 / 全 37 件`）は [`Lang::records_range`] が作る。
+    pub pager: &'static str,
+    /// 1 ページの件数の選択欄のラベル（見えるラベル）
+    pub page_size: &'static str,
+    pub page_first: &'static str,
+    pub page_prev: &'static str,
+    pub page_next: &'static str,
+    pub page_last: &'static str,
 }
 
 const JA_PROGRESS: Progress = Progress {
@@ -709,9 +718,10 @@ const JA_PROGRESS: Progress = Progress {
     pick_period: "期間",
     pick_group: "部位",
     pick_exercise: "種目",
-    all_groups: "すべての部位",
-    all_exercises: "すべての種目",
-    pick_hint: "部位か種目を選んでください",
+    group_placeholder: "部位を選ぶ",
+    exercise_placeholder: "種目を選ぶ",
+    group_total: "全種目の合計",
+    weight_only_note: "体重の推移です。部位か種目を選ぶと切り替わります",
     optgroup_exercises: "種目",
     optgroup_archived: "アーカイブ済み",
     weekly_note: "全期間は週単位で集計しています",
@@ -729,6 +739,12 @@ const JA_PROGRESS: Progress = Progress {
     col_content: "内容",
     col_metric: "指標",
     chart_empty: "記録がありません",
+    pager: "記録のページ",
+    page_size: "表示件数",
+    page_first: "最初のページ",
+    page_prev: "前のページ",
+    page_next: "次のページ",
+    page_last: "最後のページ",
 };
 
 const EN_PROGRESS: Progress = Progress {
@@ -739,9 +755,10 @@ const EN_PROGRESS: Progress = Progress {
     pick_period: "Period",
     pick_group: "Muscle group",
     pick_exercise: "Exercise",
-    all_groups: "All groups",
-    all_exercises: "All exercises",
-    pick_hint: "Pick a muscle group or an exercise.",
+    group_placeholder: "Pick group",
+    exercise_placeholder: "Pick exercise",
+    group_total: "Group total",
+    weight_only_note: "Body weight over time. Pick a group or an exercise to switch.",
     optgroup_exercises: "Exercises",
     optgroup_archived: "Archived",
     weekly_note: "Over all time, figures are grouped by week.",
@@ -759,6 +776,12 @@ const EN_PROGRESS: Progress = Progress {
     col_content: "Sets",
     col_metric: "Metric",
     chart_empty: "No records",
+    pager: "Record pages",
+    page_size: "Per page",
+    page_first: "First page",
+    page_prev: "Previous page",
+    page_next: "Next page",
+    page_last: "Last page",
 };
 
 // ── views/routine.rs ────────────────────────────────────────────────────────
@@ -1145,8 +1168,8 @@ const JA_MANUAL: Manual = Manual {
                 "推移タブには「部位」と「種目」の2つのセレクタがあります。",
                 "部位を選ぶと、種目セレクタの候補はその部位の種目だけになります。",
                 "種目を直接選ぶと、部位セレクタは自動でその種目の部位に切り替わります。",
-                "部位を「すべて」に戻すと種目の選択も外れます（食い違った組み合わせにはなりません）。",
-                "両方「すべて」のままだとグラフは出ません。どちらか一方を選ぶと表示されます。",
+                "部位セレクタを「部位を選ぶ」に戻すと種目の選択も外れ、体重の推移だけが出ます。",
+                "部位だけ選ぶと種目セレクタは「全種目の合計」になり、その部位の全種目を日ごとに足した 1 本が出ます。",
                 "最後に選んだ組み合わせは端末に残り、次に開いたときも引き継がれます。",
             ],
             fig_alt: "部位と種目のセレクタ",
@@ -1367,8 +1390,8 @@ const EN_MANUAL: Manual = Manual {
                 "The Progress tab has two selectors: muscle group and exercise.",
                 "Choosing a group narrows the exercise selector to that group's exercises only.",
                 "Choosing an exercise switches the group selector to that exercise's group automatically.",
-                "Setting the group back to \"All\" also clears the exercise (no mismatched pairs).",
-                "The chart doesn't appear while both stay on \"All.\" Picking either one shows it.",
+                "Setting the group back to \"Pick group\" also clears the exercise, and only body weight over time is shown.",
+                "Picking only a group sets the exercise selector to \"Group total\", which shows one line adding up every exercise in that group, day by day.",
                 "The last combination picked stays on the device and persists next time you open the tab.",
             ],
             fig_alt: "The group and exercise selectors",
@@ -1808,6 +1831,21 @@ pub struct ReleaseNote {
 ///   `<slug>-<release id>`（例 `weight-line-9`）
 /// - **既存 id 1〜5 は基準より前のものなので触らない**（文言もフィールド割当も）
 pub const RELEASES: &[ReleaseNote] = &[
+    ReleaseNote {
+        id: 10,
+        date: "2026-12-22",
+        items: &[ReleaseItem {
+            ja: "推移タブの記録の表をページで送れるようになりました。表の下の「表示件数」で 1 ページを 10・20・50 件から選べます。",
+            en: "The records table on the Progress tab now has pages. Choose 10, 20 or 50 rows with \"Per page\" below it.",
+            fig: Some(ReleaseFig {
+                id: "records-pager",
+                alt_ja: "表の下のページ送り",
+                alt_en: "Pager under the records table",
+                size_ja: (762, 314),
+                size_en: (762, 314),
+            }),
+        }],
+    },
     ReleaseNote {
         id: 9,
         date: "2026-12-07",
@@ -2461,10 +2499,12 @@ impl Lang {
     }
 
     /// 記録テーブルの省略行。「他 {n} 件は表示していません」。
-    pub fn n_more_hidden(self, n: usize) -> String {
+    /// 記録テーブルの範囲表示。`from..=to` を出し、`total` 件中であることを添える。
+    /// 例: ja `1 – 10 / 全 37 件` / en `1 – 10 of 37`。
+    pub fn records_range(self, from: usize, to: usize, total: usize) -> String {
         match self {
-            Lang::Ja => format!("他 {n} 件は表示していません"),
-            Lang::En => format!("{n} more {} not shown", plural(n, "record", "records")),
+            Lang::Ja => format!("{from} – {to} / 全 {total} 件"),
+            Lang::En => format!("{from} – {to} of {total}"),
         }
     }
 
@@ -2603,18 +2643,26 @@ mod tests {
         assert_eq!(plural(2, "day", "days"), "days");
     }
 
-    /// 2 つの select は横に並ぶ。先頭の「すべて」が同じ語だと、どちらを
+    /// 2 つの select は横に並ぶ。先頭の文言が同じ語だと、どちらを
     /// 触っているのか分からなくなる。ラベルも同様。
+    /// 先頭は 3 つ（部位・種目・種目の合計）が互いに別語であることを見る。
     #[test]
     fn the_two_progress_selectors_read_apart_in_every_language() {
         for (lang, _) in Lang::CHOICES {
             let p = &lang.strings().progress;
-            assert_ne!(p.all_groups, p.all_exercises, "{lang:?} の「すべて」が同語");
+            let heads = [p.group_placeholder, p.exercise_placeholder, p.group_total];
+            let uniq: std::collections::HashSet<&str> = heads.into_iter().collect();
+            assert_eq!(
+                uniq.len(),
+                heads.len(),
+                "{lang:?} の先頭文言が同語: {heads:?}"
+            );
             assert_ne!(p.pick_group, p.pick_exercise, "{lang:?} のラベルが同語");
         }
     }
 
     /// 対象セレクタには見えるラベルが無く、`aria-label` だけが読み上げの頼り。
+    /// 体重ビューの案内 1 行も空だと何が出ているのか分からないので同じ検査に入れる。
     #[test]
     fn the_progress_selector_labels_are_never_empty() {
         for (lang, _) in Lang::CHOICES {
@@ -2622,9 +2670,10 @@ mod tests {
             for s in [
                 p.pick_group,
                 p.pick_exercise,
-                p.all_groups,
-                p.all_exercises,
-                p.pick_hint,
+                p.group_placeholder,
+                p.exercise_placeholder,
+                p.group_total,
+                p.weight_only_note,
             ] {
                 assert!(!s.is_empty(), "{lang:?} に空の文言がある");
             }
@@ -2702,17 +2751,18 @@ mod tests {
     }
 
     /// ★ **推移タブのラベルのチップは、隣の 2 つのセレクタとも期間とも別語。**
-    /// `.selectors` の中に「すべての部位」「すべての種目」「全期間」「すべて」が
+    /// `.selectors` の中に「部位を選ぶ」「種目を選ぶ」「全種目の合計」「全期間」「すべて」が
     /// 同時に並ぶので、どれか 2 つが同語だとどれの「すべて」か取り違える
-    /// （`all_groups` の ★ と同じ理由を、面が 1 つ増えたぶんまで広げたもの）。
+    /// （`group_placeholder` の ★ と同じ理由を、面が 1 つ増えたぶんまで広げたもの）。
     #[test]
     fn the_progress_label_chip_reads_apart_from_the_selectors_and_the_period() {
         for (lang, _) in Lang::CHOICES {
             let p = &lang.strings().progress;
             let words = [
                 p.all_labels,
-                p.all_groups,
-                p.all_exercises,
+                p.group_placeholder,
+                p.exercise_placeholder,
+                p.group_total,
                 p.period_all,
                 p.pick_label,
                 p.empty_period_label,

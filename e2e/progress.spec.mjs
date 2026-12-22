@@ -77,6 +77,33 @@ async function seedTwoGroups(page) {
   ]);
 }
 
+/** 既にあるセッションに体重を足す（`seedPastLogs` の記録はそのまま）。 */
+async function seedBodyWeights(page, entries) {
+  await flushToStorage(page);
+  await page.evaluate(
+    ({ entries, key }) => {
+      const db = JSON.parse(localStorage.getItem(key));
+      const dateKey = (n) => {
+        const d = new Date();
+        d.setDate(d.getDate() - n);
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${d.getFullYear()}-${m}-${day}`;
+      };
+      for (const { daysAgo, kg } of entries) {
+        const k = dateKey(daysAgo);
+        const session = db.sessions[k] ?? { logs: [], body_weight: null, note: '' };
+        session.body_weight = kg;
+        db.sessions[k] = session;
+      }
+      localStorage.setItem(key, JSON.stringify(db));
+    },
+    { entries, key: STORAGE_KEY },
+  );
+  await page.reload();
+  await expect(page.getByTestId('screen-record')).toBeVisible();
+}
+
 async function openProgress(page) {
   await page.getByTestId('tab-progress').click();
   await expect(page.getByTestId('screen-progress')).toBeVisible();
@@ -90,7 +117,7 @@ function exerciseSelect(page) {
   return page.getByTestId('exercise-select');
 }
 
-/** 種目セレクタに今出ている選択肢のラベル（先頭の「すべての種目」を除く）。 */
+/** 種目セレクタに今出ている選択肢のラベル（先頭の「種目を選ぶ」「全種目の合計」を除く）。 */
 async function exerciseLabels(page) {
   return page.getByTestId('exercise-select').locator('optgroup option').allTextContents();
 }
@@ -117,11 +144,11 @@ test('1. 部位を選ぶと種目セレクタはその部位の種目だけに�
   await expect(page.getByTestId('records')).toBeVisible();
 });
 
-test('2. 部位が「すべて」だと全部位の種目が並ぶ', async ({ page }) => {
+test('2. 部位を選んでいないと全部位の種目が並ぶ', async ({ page }) => {
   await seedTwoGroups(page);
   await openProgress(page);
 
-  await groupSelect(page).selectOption({ label: 'すべての部位' });
+  await groupSelect(page).selectOption({ label: '部位を選ぶ' });
   // 並びは 部位の順 → 部位内の順（胸 → 背中）
   expect(await exerciseLabels(page)).toEqual(['ベンチプレス', 'プッシュアップ', '懸垂']);
 });
@@ -130,7 +157,7 @@ test('3. 種目を選ぶと部位セレクタにその種目の所属部位が�
   await seedTwoGroups(page);
   await openProgress(page);
 
-  await groupSelect(page).selectOption({ label: 'すべての部位' });
+  await groupSelect(page).selectOption({ label: '部位を選ぶ' });
   await expect(groupSelect(page)).toHaveValue('');
 
   await exerciseSelect(page).selectOption({ label: '懸垂' });
@@ -156,33 +183,42 @@ test('4. 部位を切り替えると別部位の種目は外れ、その部位�
   await expect(page.getByTestId('stat-best')).toHaveText('600');
 });
 
-test('5. 部位を「すべて」に戻すと種目も外れ、グラフの代わりに案内が出る', async ({ page }) => {
+test('5. 部位を「部位を選ぶ」に戻すと種目も外れ、体重の推移だけが出る', async ({ page }) => {
   await seedTwoGroups(page);
+  await seedBodyWeights(page, [
+    { daysAgo: 3, kg: 70 },
+    { daysAgo: 2, kg: 69.5 },
+    { daysAgo: 1, kg: 69 },
+  ]);
   await openProgress(page);
   await expect(page.getByTestId('chart')).toBeVisible();
 
-  // ★ 部位の「すべて」は絞り込みの解除ではなくリセット。2 つの select が
-  //   「部位=すべて / 種目=懸垂」のように食い違って見える状態を作らない
-  await groupSelect(page).selectOption({ label: 'すべての部位' });
+  // ★ 部位の「部位を選ぶ」は絞り込みの解除ではなくリセット。2 つの select が
+  //   「部位=部位を選ぶ / 種目=懸垂」のように食い違って見える状態を作らない
+  await groupSelect(page).selectOption({ label: '部位を選ぶ' });
   await expect(exerciseSelect(page)).toHaveValue('');
-  await expect(page.getByTestId('progress-pick-hint')).toContainText('部位か種目を選んで');
-  await expect(page.getByTestId('chart')).toHaveCount(0);
-  // 統計も記録テーブルも一緒に消える（対象が無いのに数字だけ残さない）
+  await expect(exerciseSelect(page).locator('option:checked')).toHaveText('種目を選ぶ');
+  // グラフは体重の破線だけ（点が描かれている）。下に 1 行の案内
+  await expect(page.getByTestId('chart')).toBeVisible();
+  expect(Number(await page.getByTestId('chart').getAttribute('data-weight-points'))).toBeGreaterThan(0);
+  await expect(page.getByTestId('progress-weight-note')).toBeVisible();
+  // 統計・記録テーブル・指標の切替は出ない（押しても何も変わらないものは出さない）
   await expect(page.getByTestId('stats')).toHaveCount(0);
   await expect(page.getByTestId('records')).toHaveCount(0);
+  await expect(page.getByTestId('metric-select')).toHaveCount(0);
 });
 
 // ★ **一度触った `<option>` を経由する順序で回す。** content attribute の `selected` は
 //   HTML の dirtiness が立った `<option>` では selectedness を動かさないので、
-//   `selected=` のままだと 2 つの select が食い違う（部位=すべて / 種目=懸垂 の表示）。
+//   `selected=` のままだと 2 つの select が食い違う（部位=部位を選ぶ / 種目=懸垂 の表示）。
 //   触っていない option だけを通る手順では通ってしまうため、**先に選んでおく手順が要る**。
 test('11. 一度選んだ部位を経由しても 2 つの select は食い違わない', async ({ page }) => {
   await seedTwoGroups(page);
   await openProgress(page);
 
-  // 背中の option を dirty にしてから、いったん「すべて」を経由して戻る
+  // 背中の option を dirty にしてから、いったん「部位を選ぶ」を経由して戻る
   await groupSelect(page).selectOption({ label: '背中' });
-  await groupSelect(page).selectOption({ label: 'すべての部位' });
+  await groupSelect(page).selectOption({ label: '部位を選ぶ' });
   await exerciseSelect(page).selectOption({ label: '懸垂' });
 
   await expect(groupSelect(page).locator('option:checked')).toHaveText('背中');
@@ -197,7 +233,7 @@ test('12. 一度選んだ種目を経由しても統計はセレクタの表示�
   // 胸の 2 種目を両方 dirty にしてから部位を外し、別部位の種目へ飛ぶ
   await exerciseSelect(page).selectOption({ label: 'プッシュアップ' });
   await exerciseSelect(page).selectOption({ label: 'ベンチプレス' });
-  await groupSelect(page).selectOption({ label: 'すべての部位' });
+  await groupSelect(page).selectOption({ label: '部位を選ぶ' });
   await exerciseSelect(page).selectOption({ label: '懸垂' });
 
   await expect(exerciseSelect(page).locator('option:checked')).toHaveText('懸垂');
@@ -303,7 +339,7 @@ test('9. 保存した種目の記録が消えると既定の種目へ倒れる',
 
 // ★ 所属部位が消えた種目は `migrate` / `merge_db` が「宙に浮いた参照は残す」ので実在する。
 //   部位に宙に浮いた ID を入れると、どの option にも当たらず部位セレクタが黙って
-//   「すべての部位」へ落ち、`pick` と表示が食い違う。
+//   「部位を選ぶ」へ落ち、`pick` と表示が食い違う。
 test('13. 所属部位が消えた種目でもセレクタの表示と選択は食い違わない', async ({ page }) => {
   await seedTwoGroups(page);
 
@@ -319,12 +355,12 @@ test('13. 所属部位が消えた種目でもセレクタの表示と選択は�
   await page.reload();
   await openProgress(page);
 
-  // 部位セレクタに「背中」は無い。種目は「すべての部位」のときだけ並ぶ
-  await expect(groupSelect(page).locator('option')).toHaveText(['すべての部位', '胸']);
-  await groupSelect(page).selectOption({ label: 'すべての部位' });
+  // 部位セレクタに「背中」は無い。種目は部位を選んでいないときだけ並ぶ
+  await expect(groupSelect(page).locator('option')).toHaveText(['部位を選ぶ', '胸']);
+  await groupSelect(page).selectOption({ label: '部位を選ぶ' });
   await exerciseSelect(page).selectOption({ label: '懸垂' });
 
-  await expect(groupSelect(page).locator('option:checked')).toHaveText('すべての部位');
+  await expect(groupSelect(page).locator('option:checked')).toHaveText('部位を選ぶ');
   await expect(exerciseSelect(page).locator('option:checked')).toHaveText('懸垂');
   // 記録そのものは参照できる（過去データを推移タブから見えなくしない）
   await expect(page.getByTestId('stat-best')).toHaveText('12');
@@ -334,9 +370,69 @@ test('10. 記録が 1 件も無いときは案内文を二重に出さない', a
   await openProgress(page);
 
   await expect(page.getByTestId('progress-empty')).toContainText('まだ記録がありません');
-  // 両方「すべて」ではあるが、上の空状態が既に説明しているので重ねない
-  await expect(page.getByTestId('progress-pick-hint')).toHaveCount(0);
+  // 両方未選択で体重も無いので、上の空状態が既に説明している。体重の推移も出さず重ねない
+  await expect(page.getByTestId('progress-weight-note')).toHaveCount(0);
   await expect(page.getByTestId('chart')).toHaveCount(0);
   // 中身ゼロの見出しをネイティブのピッカーに出さない
   await expect(page.getByTestId('exercise-select').locator('optgroup')).toHaveCount(0);
+});
+
+// ── 体重だけの表示（部位も種目も未選択） ───────────────────────────────────
+
+test('14. 体重だけの表示はリロードとタブ往復で残る', async ({ page }) => {
+  await seedTwoGroups(page);
+  await seedBodyWeights(page, [
+    { daysAgo: 3, kg: 70 },
+    { daysAgo: 1, kg: 69 },
+  ]);
+  await openProgress(page);
+
+  await groupSelect(page).selectOption({ label: '部位を選ぶ' });
+  await expect(page.getByTestId('progress-weight-note')).toBeVisible();
+  await flushToStorage(page);
+  expect((await uiState(page)).progress_weight, '体重だけの印が保存される').toBe(true);
+
+  // リロードしても体重だけの表示のまま
+  await page.reload();
+  await openProgress(page);
+  await expect(page.getByTestId('progress-weight-note')).toBeVisible();
+  await expect(groupSelect(page).locator('option:checked')).toHaveText('部位を選ぶ');
+
+  // タブを往復しても戻らない
+  await page.getByTestId('tab-record').click();
+  await expect(page.getByTestId('screen-record')).toBeVisible();
+  await openProgress(page);
+  await expect(page.getByTestId('progress-weight-note')).toBeVisible();
+  await expect(groupSelect(page).locator('option:checked')).toHaveText('部位を選ぶ');
+});
+
+test('15. 種目の記録が 0 件でも体重があれば体重の推移を出し、「記録がありません」は出さない', async ({
+  page,
+}) => {
+  // 種目の記録は入れず、体重だけ入れる
+  await seedBodyWeights(page, [
+    { daysAgo: 3, kg: 70 },
+    { daysAgo: 1, kg: 69 },
+  ]);
+  await openProgress(page);
+
+  await expect(page.getByTestId('chart')).toBeVisible();
+  await expect(page.getByTestId('progress-weight-note')).toBeVisible();
+  await expect(page.getByTestId('progress-empty')).toHaveCount(0);
+});
+
+test('16. 部位を選ぶと種目の先頭は「全種目の合計」、部位を外すと「種目を選ぶ」', async ({ page }) => {
+  await seedTwoGroups(page);
+  await openProgress(page);
+
+  // 既定は胸/ベンチプレスなので、まず部位を未選択に戻して種目も外す
+  await groupSelect(page).selectOption({ label: '部位を選ぶ' });
+  await expect(exerciseSelect(page).locator('option:checked')).toHaveText('種目を選ぶ');
+
+  // 部位を選ぶと、先頭は「全種目の合計」に変わる
+  await groupSelect(page).selectOption({ label: '胸' });
+  await expect(exerciseSelect(page).locator('option:checked')).toHaveText('全種目の合計');
+
+  await groupSelect(page).selectOption({ label: '部位を選ぶ' });
+  await expect(exerciseSelect(page).locator('option:checked')).toHaveText('種目を選ぶ');
 });

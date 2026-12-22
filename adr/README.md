@@ -122,7 +122,8 @@ GitHub Pages の branch deploy は公開ディレクトリが `/` か `/docs` �
 | [プリセット名は表示時に言語へ追従させ、改名したものだけ据え置く](ux/preset-names-follow-the-ui-language.md) | 採用 |
 | [インターバルは秒の整数 1 つを種目に持たせ、ピンの下に並べる](ux/interval-seconds-on-the-exercise.md) | 採用 |
 | [前回までの記録を日付で出し、何回分出すかを表示設定にする](ux/past-records-by-date-with-a-count-setting.md) | 採用（決定 6 を守ったうえで 4 列目を足し、決定 4 の `first()` 規則を強めたのは [チップでラベルを選ぶと履歴とコピーが切り替わる](ux/label-chips-switch-the-history-and-the-copy.md)） |
-| [推移タブの対象を「部位 + 種目」の 2 セレクタにする](ux/progress-target-as-group-plus-exercise-selects.md) | 採用 |
+| [推移タブの対象を「部位 + 種目」の 2 セレクタにする](ux/progress-target-as-group-plus-exercise-selects.md) | 採用（両方未選択の扱いと先頭の文言は [推移タブで部位も種目も選ばないときは体重の推移を出す](ux/progress-weight-when-nothing-picked.md) で改訂） |
+| [推移タブで部位も種目も選ばないときは体重の推移を出す](ux/progress-weight-when-nothing-picked.md) | 採用 |
 | [記録タブの「種目を追加」シートを部位のアコーディオンにし、1 つだけ開く](ux/record-add-sheet-groups-as-single-open-accordion.md) | 採用 |
 | [ドロップセットの段はメインセットの下の箱に出し、推移では既定で外す](ux/drop-sets-as-a-box-under-the-main-set.md) | 採用 |
 | [新機能のお知らせバナーを画面最上段に置く](ux/whats-new-banner-above-the-screen.md) | 採用 |
@@ -133,6 +134,7 @@ GitHub Pages の branch deploy は公開ディレクトリが `/` か `/docs` �
 | [記録タブの日付の横に開始–終了を薄字で出し、セットの時刻はメモを開いたときだけ出す](ux/day-time-span-in-the-header-and-set-times-behind-the-memo-toggle.md) | 採用 |
 | [新機能のお知らせは「利用者の便益になる機能」だけを書き、画面に現れるものには図を付ける](ux/whats-new-notes-are-user-facing-features-with-figures.md) | 採用（[新機能のお知らせバナーを画面最上段に置く](ux/whats-new-banner-above-the-screen.md) の `ReleaseNote` を `items` の形に改める） |
 | [体重・体調メモの欄は開閉なしで日付の下に常に出す](ux/condition-fields-always-visible.md) | 採用 |
+| [推移タブの記録テーブルを表示件数つきのページ送りにする](ux/progress-records-pager-with-rows-per-page.md) | 採用 |
 
 ### deploy — 配信とブランチ運用
 

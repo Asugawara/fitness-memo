@@ -9,14 +9,12 @@ use crate::model::{Db, ExerciseId, GroupId, Label, LabelId};
 use crate::storage;
 
 use super::chart::Chart;
+use super::icon::{self, icon};
 use super::{
-    cur_lang, ex_name, fmt_date, fmt_metric, fmt_set, fmt_value, grp_name, t, use_dates, use_db,
-    use_drops, use_weight_lines,
+    cur_lang, ex_name, fmt_date, fmt_metric, fmt_set, fmt_value, grp_name, scroll_to_id, t,
+    use_dates, use_db, use_drops, use_weight_lines, viewport_top,
 };
 use crate::i18n::Lang;
-
-/// 記録テーブルの表示上限。超えた分は件数を明示して省く（黙って切らない）。
-const MAX_ROWS: usize = 100;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Period {
@@ -63,15 +61,15 @@ impl Period {
 enum Body {
     /// 記録が 1 件も無い（セレクタの上の空状態が既に説明している）
     NoRecords,
-    /// 部位も種目も「すべて」
-    NoPick,
+    /// 部位も種目も未選択 → 体重の推移だけ（指標・統計・記録表は出さない）
+    Weight,
     Chart,
 }
 
 /// 種目セレクタの 1 項目。
 ///
 /// ★ 部位ごとの入れ子（`Vec<(GroupId, Vec<..>)>`）にしない。部位で絞る操作は
-///   フラットな並びを `filter` するだけで済み、「すべての部位」のときは今までどおり
+///   フラットな並びを `filter` するだけで済み、部位が未選択のときは今までどおり
 ///   種目 / アーカイブ済み の 2 セクションがそのまま使える。入れ子にすると
 ///   アーカイブ済み種目を「所属部位の節」と「アーカイブ済みの節」のどちらに置くかで
 ///   表が二重化する。
@@ -79,7 +77,7 @@ enum Body {
 struct ExOption {
     id: ExerciseId,
     /// 所属部位。**`Db` から消えていれば `None`**（`core::Pick::with_exercise` と同じ規則）。
-    /// `None` の種目は「すべての部位」のときだけ並ぶ — 絞る部位が無いので当然。
+    /// `None` の種目は部位が未選択のときだけ並ぶ — 絞る部位が無いので当然。
     group: Option<GroupId>,
     name: String,
     archived: bool,
@@ -122,7 +120,7 @@ impl Options {
     /// （種目だけ生きていて部位が食い違う組を通すと、2 つの select が食い違う）。
     fn is_live(&self, p: Pick) -> bool {
         match (p.group, p.exercise) {
-            (None, None) => false, // 既定へ寄せ直す（案内文だけの画面に留めない）
+            (None, None) => true, // 体重だけの表示は正当な状態なので既定へ寄せ直さない
             (Some(g), None) => self.groups.iter().any(|(id, _)| *id == g),
             (_, Some(ex)) => self
                 .exercises
@@ -214,11 +212,12 @@ pub fn Progress() -> impl IntoView {
     //   読むのはマウント 1 回きりなので、打鍵ごとに走る `HistoryCtx` とは事情が違う
     let pick = RwSignal::new(db.with_untracked(|d| {
         let saved = storage::saved_progress_pick();
-        let restored = core::restore_pick(d, saved.0.as_deref(), saved.1.as_deref());
+        let restored = core::restore_pick(d, saved.0.as_deref(), saved.1.as_deref(), saved.2);
         // ★ **候補から落ちた ID を保存値に残さない。** 残すと、その種目の記録を
         //   もう一度作った瞬間に選択が黙って戻る（消えたはずの対象が復活する）。
-        //   一致していれば書かないので、ふつうのマウントで localStorage は触らない
-        if restored.ids() != saved {
+        //   一致していれば書かないので、ふつうのマウントで localStorage は触らない。
+        //   体重だけの表示（未選択）の印も同じ比較に入れる
+        if (restored.ids(), !restored.is_set()) != ((saved.0, saved.1), saved.2) {
             storage::save_progress_pick(restored);
         }
         restored
@@ -231,6 +230,13 @@ pub fn Progress() -> impl IntoView {
     //   対象（`pick`）のような「どこを見ているか」ではない。保存すると、次に開いた
     //   とき記録があるのにグラフが空、という行き止まりを作れる
     let label_sel: RwSignal<Option<LabelId>> = RwSignal::new(None);
+    // 記録テーブルのページ送り（adr/ux/progress-records-pager-with-rows-per-page.md）。
+    //
+    // ★ `size` は端末に残す（`UiState::progress_page_size`）。`page` は残さない — 指標・期間・
+    //   ラベルと同じ「今の見方」で、次に開いたとき 3 ページ目から始まると行き止まりになる。
+    //   `page` を 0 に戻す操作は `commit` と期間・ラベルのクリックに置く（指標では戻さない）
+    let size = RwSignal::new(storage::page_size());
+    let page = RwSignal::new(0usize);
 
     // ★ **部位と種目を組で 1 回だけ set する唯一の経路。** 不変条件は `core::Pick` が
     //   持ち、ここは保存とシグナル更新に徹する。シグナルを 2 本に分けて `Effect` で
@@ -246,6 +252,9 @@ pub fn Progress() -> impl IntoView {
         if p.exercise != pick.get_untracked().exercise {
             label_sel.set(None);
         }
+        // 対象が変わったら 1 ページ目から。2 ページ目にいたまま別の種目へ移ると、
+        // 新しい種目の記録が 0 件のページを見せることになる
+        page.set(0);
         storage::save_progress_pick(p);
         pick.set(p);
     };
@@ -296,17 +305,6 @@ pub fn Progress() -> impl IntoView {
         }
     });
 
-    // 画面の下半分に何を出すか。`pick` を直に購読しない理由は `Body` の doc を参照
-    let body = Memo::new(move |_| {
-        if pick.get().is_set() {
-            Body::Chart
-        } else if opts.get().is_empty() {
-            Body::NoRecords
-        } else {
-            Body::NoPick
-        }
-    });
-
     // 有酸素を見ているか。`pick` と `db` の両方に追随する
     let is_cardio = Memo::new(move |_| db.with(|d| pick.get().is_cardio(d)));
     // ★ 実際に使う指標。好み（`metric_pref`）は対象が変わっても書き換えない
@@ -327,7 +325,7 @@ pub fn Progress() -> impl IntoView {
         let f = filter.get();
         db.with(|d| {
             let (from, to) = bounds(period, today, earliest_session(d));
-            // 種目 / 部位 / どちらも「すべて」の分岐は `core::pick_points` に 1 本化してある
+            // 種目 / 部位 / どちらも未選択の分岐は `core::pick_points` に 1 本化してある
             let raw = core::pick_points(d, p, m, from, to, drops, f);
             // ★「全期間」は週単位集約（1 年分 100 点超をそのまま描くと潰れる）
             if period == Period::All {
@@ -398,6 +396,21 @@ pub fn Progress() -> impl IntoView {
         Period::M6 => lines.get().m6,
         Period::Y1 => lines.get().y1,
         Period::M1 | Period::All => WeightLine::Daily,
+    });
+
+    // 画面の下半分に何を出すか。`pick` を直に購読しない理由は `Body` の doc を参照。
+    // 体重の系列（`weight`）を見るので、その Memo の後ろに置く。
+    //
+    // ★ 記録が 1 件も無く、その期間の体重も無いときだけ `NoRecords`。体重だけあれば
+    //   部位も種目も未選択でも体重の推移を出す。
+    let body = Memo::new(move |_| {
+        if pick.get().is_set() {
+            Body::Chart
+        } else if opts.get().is_empty() && weight.get().is_empty() {
+            Body::NoRecords
+        } else {
+            Body::Weight
+        }
     });
 
     // 集計から外したドロップセットがあるか。**外したことを黙らない。**
@@ -516,13 +529,22 @@ pub fn Progress() -> impl IntoView {
         })
     });
 
+    // 記録テーブルの窓。`records` を 1 回数えて、今のページの範囲を決める。
+    // ★ `page` が最終ページを越えていれば `core::page_window` が最終ページへ寄せる
+    let total = Memo::new(move |_| records.with(Vec::len));
+    let window = Memo::new(move |_| core::page_window(total.get(), page.get(), size.get()));
+    let records_empty = Memo::new(move |_| total.get() == 0);
+
     let period_button = move |p: Period, label: &'static str| {
         view! {
             <button
                 class="seg-btn"
                 class:active=move || period.get() == p
                 data-testid="period-btn"
-                on:click=move |_| period.set(p)
+                on:click=move |_| {
+                    period.set(p);
+                    page.set(0);
+                }
             >
                 {label}
             </button>
@@ -542,6 +564,41 @@ pub fn Progress() -> impl IntoView {
         }
     };
 
+    // 「全期間」だけ週単位に落ちることの断り。対象のグラフと体重だけの表示で共有する
+    let week_note = move || {
+        (period.get() == Period::All).then(|| {
+            // 体重が 1 件も無い人に「体重は週平均」と言わない
+            let note = if weight.get().is_empty() {
+                t.progress.weekly_note
+            } else {
+                t.progress.weekly_note_with_weight
+            };
+            view! {
+                <p class="muted note" data-testid="weekly-note">
+                    {note}
+                </p>
+            }
+        })
+    };
+
+    // 部位も種目も未選択のとき（体重の推移だけ）。指標・統計・記録表・「記録なし」の注記は出さない。
+    //
+    // ★ `Chart` には空の系列を渡す。体重だけがあると `Chart` は左軸を消して体重の破線だけを
+    //   描く（chart_layout の `y_values: None`）。新しい描画は要らない。
+    let no_series: Memo<Vec<(NaiveDate, f64)>> = Memo::new(move |_| Vec::new());
+    let no_colors: Memo<Vec<Option<String>>> = Memo::new(move |_| Vec::new());
+    let weight_body = move || {
+        view! {
+            <Chart series=no_series unit=unit weight=weight colors=no_colors weight_line=weight_line />
+
+            {move || week_note()}
+
+            <p class="muted note" data-testid="progress-weight-note">
+                {t.progress.weight_only_note}
+            </p>
+        }
+    };
+
     // 対象が選ばれているときだけ出す一式（グラフ / 週次注記 / 統計 / 記録テーブル）。
     //
     // ★ `body` の 3 値でだけ作り直す。`pick` を直に購読すると種目を切り替えるたびに
@@ -550,22 +607,7 @@ pub fn Progress() -> impl IntoView {
         view! {
                 <Chart series=series unit=unit weight=weight colors=colors weight_line=weight_line />
 
-                {move || {
-                    (period.get() == Period::All)
-                        .then(|| {
-                            // 体重が 1 件も無い人に「体重は週平均」と言わない
-                            let note = if weight.get().is_empty() {
-                                {t.progress.weekly_note}
-                            } else {
-                                {t.progress.weekly_note_with_weight}
-                            };
-                            view! {
-                                <p class="muted note" data-testid="weekly-note">
-                                    {note}
-                                </p>
-                            }
-                        })
-                }}
+                {move || week_note()}
 
                 // ★ **`weekly_note` の隣に無条件で置く。** 下の `chart-metric-empty` は
                 //   「体重が 1 件でもある」で括られているので、その中に入れると体重を
@@ -643,9 +685,11 @@ pub fn Progress() -> impl IntoView {
                     </div>
                 </dl>
 
+                // 記録テーブルとページ送り。外側は「記録が空か」で分けるだけ（`records_empty`
+                // が変わったときだけ作り直す）。表の行は `window` を読む内側だけで差し替え、
+                // ページ送りのボタンと select は作り直さない（キーボードで › を連打できる）
                 {move || {
-                    let rows = records.get();
-                    if rows.is_empty() {
+                    if records_empty.get() {
                         // 理由が違うので文言も分ける（上の `chart-metric-empty` と同じ規則）
                         let note = if filter.get() == LabelFilter::Any {
                             t.progress.empty_period
@@ -657,11 +701,17 @@ pub fn Progress() -> impl IntoView {
                         }
                             .into_any();
                     }
-                    let total = rows.len();
-                    let shown: Vec<_> = rows.into_iter().take(MAX_ROWS).collect();
-                    let hidden = total.saturating_sub(shown.len());
+                    // 押す直前に表の上端が画面の上へ隠れていたか。隠れていたときだけ、
+                    // ページを変えたあと表の上端へ戻す（見えていれば 1px も動かさない）
+                    let page_to = move |to: usize| {
+                        let off = viewport_top("progress-records").is_some_and(|y| y < 0.0);
+                        page.set(to);
+                        if off {
+                            scroll_to_id("progress-records".into());
+                        }
+                    };
                     view! {
-                        <table class="records" data-testid="records">
+                        <table class="records" id="progress-records" data-testid="records">
                             <thead>
                                 <tr>
                                     <th>{t.progress.col_date}</th>
@@ -670,32 +720,131 @@ pub fn Progress() -> impl IntoView {
                                 </tr>
                             </thead>
                             <tbody>
-                                {shown
-                                    .into_iter()
-                                    .map(|(date, detail, metric)| {
-                                        view! {
-                                            <tr data-testid="record-row">
-                                                <td class="rec-date">{fmt_date(date, cur_lang())}</td>
-                                                <td class="rec-detail">{detail}</td>
-                                                <td class="rec-metric">{metric}</td>
-                                            </tr>
-                                        }
-                                    })
-                                    .collect::<Vec<_>>()}
+                                {move || {
+                                    let w = window.get();
+                                    records
+                                        .with(|rows| {
+                                            // 範囲外（記録が減った直後の一瞬）は空にする
+                                            rows.get(w.start..w.end)
+                                                .unwrap_or_default()
+                                                .iter()
+                                                .cloned()
+                                                .map(|(date, detail, metric)| {
+                                                    view! {
+                                                        <tr data-testid="record-row">
+                                                            <td class="rec-date">{fmt_date(date, cur_lang())}</td>
+                                                            <td class="rec-detail">{detail}</td>
+                                                            <td class="rec-metric">{metric}</td>
+                                                        </tr>
+                                                    }
+                                                })
+                                                .collect::<Vec<_>>()
+                                        })
+                                }}
                             </tbody>
-                            {(hidden > 0)
-                                .then(|| {
-                                    view! {
-                                        <tfoot>
-                                            <tr>
-                                                <td colspan="3" class="muted">
-                                                    {cur_lang().n_more_hidden(hidden)}
-                                                </td>
-                                            </tr>
-                                        </tfoot>
-                                    }
-                                })}
                         </table>
+
+                        <nav class="pager" aria-label=t.progress.pager data-testid="records-pager">
+                            <label class="pager-size">
+                                {t.progress.page_size}
+                                <select
+                                    class="target-select pager-size-select"
+                                    data-testid="records-size"
+                                    on:change=move |ev| {
+                                        let Ok(n) = event_target_value(&ev).parse::<usize>() else {
+                                            return;
+                                        };
+                                        if n == size.get_untracked() {
+                                            return;
+                                        }
+                                        storage::save_page_size(n);
+                                        // 今のページの先頭行を含むページへ移る（21–30 を見ていて
+                                        // 20 件にすると 21–40）。1 ページ目へ戻さない
+                                        let start = window.get_untracked().start;
+                                        let off = viewport_top("progress-records")
+                                            .is_some_and(|y| y < 0.0);
+                                        page.set(start / n);
+                                        size.set(n);
+                                        if off {
+                                            scroll_to_id("progress-records".into());
+                                        }
+                                    }
+                                >
+                                    {core::PAGE_SIZES
+                                        .into_iter()
+                                        .map(|n| {
+                                            view! {
+                                                <option
+                                                    value=n.to_string()
+                                                    prop:selected=move || size.get() == n
+                                                >
+                                                    {n.to_string()}
+                                                </option>
+                                            }
+                                        })
+                                        .collect::<Vec<_>>()}
+                                </select>
+                            </label>
+                            <span class="pager-range" aria-live="polite" data-testid="records-range">
+                                {move || {
+                                    let w = window.get();
+                                    cur_lang().records_range(w.start + 1, w.end, total.get())
+                                }}
+                            </span>
+                            <div class="pager-btns">
+                                <button
+                                    class="pager-btn"
+                                    aria-label=t.progress.page_first
+                                    data-testid="records-first"
+                                    disabled=move || window.get().page == 0
+                                    on:click=move |_| page_to(0)
+                                >
+                                    {icon(icon::CHEVRONS_LEFT)}
+                                </button>
+                                <button
+                                    class="pager-btn"
+                                    aria-label=t.progress.page_prev
+                                    data-testid="records-prev"
+                                    disabled=move || window.get().page == 0
+                                    on:click=move |_| {
+                                        let w = window.get_untracked();
+                                        page_to(w.page.saturating_sub(1));
+                                    }
+                                >
+                                    {icon(icon::CHEVRON_LEFT)}
+                                </button>
+                                <button
+                                    class="pager-btn"
+                                    aria-label=t.progress.page_next
+                                    data-testid="records-next"
+                                    disabled=move || {
+                                        let w = window.get();
+                                        w.page + 1 >= w.pages
+                                    }
+                                    on:click=move |_| {
+                                        let w = window.get_untracked();
+                                        page_to((w.page + 1).min(w.pages.saturating_sub(1)));
+                                    }
+                                >
+                                    {icon(icon::CHEVRON_RIGHT)}
+                                </button>
+                                <button
+                                    class="pager-btn"
+                                    aria-label=t.progress.page_last
+                                    data-testid="records-last"
+                                    disabled=move || {
+                                        let w = window.get();
+                                        w.page + 1 >= w.pages
+                                    }
+                                    on:click=move |_| {
+                                        let w = window.get_untracked();
+                                        page_to(w.pages.saturating_sub(1));
+                                    }
+                                >
+                                    {icon(icon::CHEVRONS_RIGHT)}
+                                </button>
+                            </div>
+                        </nav>
                     }
                         .into_any()
                 }}
@@ -708,8 +857,7 @@ pub fn Progress() -> impl IntoView {
 
             // 記録が 1 件も無いうちはセレクタも空になる。無言の空画面にしない
             {move || {
-                opts.get()
-                    .is_empty()
+                (body.get() == Body::NoRecords)
                     .then(|| {
                         view! {
                             <p class="muted" data-testid="progress-empty">
@@ -727,7 +875,7 @@ pub fn Progress() -> impl IntoView {
                     class="target-select"
                     data-testid="group-select"
                     aria-label=t.progress.pick_group
-                    // ★「すべて」は value=""。`Id` の FromStr は 12 文字ちょうどを
+                    // ★ 未選択（「部位を選ぶ」）は value=""。`Id` の FromStr は 12 文字ちょうどを
                     //   要求するので空文字は必ず None に落ち、番兵値を決めなくて済む
                     on:change=move |ev| {
                         let g = event_target_value(&ev).parse::<GroupId>().ok();
@@ -742,10 +890,10 @@ pub fn Progress() -> impl IntoView {
                             //   `selected` は、利用者が一度でも触った `<option>`（HTML の
                             //   dirtiness が立った要素）では selectedness を動かさない。**
                             //   leptos は要素を作り直さず属性を差し替えるので、背中を選ぶ →
-                            //   すべての部位に戻す、で部位セレクタが「背中」から動かなくなり、
+                            //   「部位を選ぶ」に戻す、で部位セレクタが「背中」から動かなくなり、
                             //   `pick` と表示が食い違う（実測済み）。IDL property なら常に勝つ
                             <option value="" prop:selected=current.is_none()>
-                                {t.progress.all_groups}
+                                {t.progress.group_placeholder}
                             </option>
                             {opts
                                 .groups
@@ -777,7 +925,7 @@ pub fn Progress() -> impl IntoView {
                     {move || {
                         let opts = opts.get();
                         let p = pick.get();
-                        // 部位が選ばれていればその部位の種目だけ。「すべて」なら全部位ぶん
+                        // 部位が選ばれていればその部位の種目だけ。未選択なら全部位ぶん
                         // `prop:selected` を使う理由は部位セレクタ側のコメントを参照
                         let option = move |e: &ExOption| {
                             let selected = p.exercise == Some(e.id);
@@ -797,7 +945,11 @@ pub fn Progress() -> impl IntoView {
                             .collect();
                         view! {
                             <option value="" prop:selected=p.exercise.is_none()>
-                                {t.progress.all_exercises}
+                                {if p.group.is_some() {
+                                    t.progress.group_total
+                                } else {
+                                    t.progress.exercise_placeholder
+                                }}
                             </option>
                             // 中身ゼロの見出しをネイティブのピッカーに出さない
                             // （記録が無い / その部位が全部アーカイブ済みのとき）
@@ -863,7 +1015,10 @@ pub fn Progress() -> impl IntoView {
                                         }
                                         data-testid="progress-label-chip"
                                         data-label-any="true"
-                                        on:click=move |_| label_sel.set(None)
+                                        on:click=move |_| {
+                                            label_sel.set(None);
+                                            page.set(0);
+                                        }
                                     >
                                         <span class="dot" style="--dot: var(--accent)"></span>
                                         {t.progress.all_labels}
@@ -892,7 +1047,10 @@ pub fn Progress() -> impl IntoView {
                                                             .to_string()
                                                     }
                                                     data-testid="progress-label-chip"
-                                                    on:click=move |_| label_sel.set(Some(id))
+                                                    on:click=move |_| {
+                                                        label_sel.set(Some(id));
+                                                        page.set(0);
+                                                    }
                                                 >
                                                     <span class="dot" style=dot></span>
                                                     {l.name.clone()}
@@ -907,21 +1065,32 @@ pub fn Progress() -> impl IntoView {
 
                 // ★ 指標は種目の属性ではなく画面の表示設定なので、対象と並べてここに置く。
                 //   単位もこの選択だけで決まる（種目を切り替えても軸の意味が変わらない）
-                <div class="segmented" role="group" aria-label=t.progress.pick_metric data-testid="metric-select">
-                    {move || {
-                        if is_cardio.get() {
-                            Metric::cardio_choices(cur_lang())
-                                .into_iter()
-                                .map(|(m, label)| metric_button(m, label))
-                                .collect::<Vec<_>>()
-                        } else {
-                            Metric::choices(cur_lang())
-                                .into_iter()
-                                .map(|(m, label)| metric_button(m, label))
-                                .collect::<Vec<_>>()
-                        }
-                    }}
-                </div>
+                // 指標は対象（部位・種目）があるときだけ。体重だけの表示には出さない
+                //
+                // ★ `pick` ではなく `body` を見る。`pick` を直に購読すると種目を替えるたびに
+                //   セグメントごと作り直される（`body` は `Chart` / `Weight` が替わるときだけ動く）
+                {move || {
+                    (body.get() == Body::Chart)
+                        .then(|| {
+                            view! {
+                                <div class="segmented" role="group" aria-label=t.progress.pick_metric data-testid="metric-select">
+                                    {move || {
+                                        if is_cardio.get() {
+                                            Metric::cardio_choices(cur_lang())
+                                                .into_iter()
+                                                .map(|(m, label)| metric_button(m, label))
+                                                .collect::<Vec<_>>()
+                                        } else {
+                                            Metric::choices(cur_lang())
+                                                .into_iter()
+                                                .map(|(m, label)| metric_button(m, label))
+                                                .collect::<Vec<_>>()
+                                        }
+                                    }}
+                                </div>
+                            }
+                        })
+                }}
 
                 <div class="segmented" role="group" aria-label=t.progress.pick_period data-testid="period-select">
                     {Period::choices(cur_lang())
@@ -931,17 +1100,10 @@ pub fn Progress() -> impl IntoView {
                 </div>
             </div>
 
-            // 部位も種目も「すべて」ならグラフを出さず、何を選べばよいかだけ言う
+            // 部位も種目も未選択なら体重の推移だけを出す（記録が 1 件も無く体重も無いときは何も出さない）
             {move || match body.get() {
                 Body::Chart => chart_body().into_any(),
-                Body::NoPick => {
-                    view! {
-                        <p class="muted" data-testid="progress-pick-hint">
-                            {t.progress.pick_hint}
-                        </p>
-                    }
-                        .into_any()
-                }
+                Body::Weight => weight_body().into_any(),
                 // 記録が 1 件も無いときは、セレクタの上の空状態が既に説明している
                 Body::NoRecords => ().into_any(),
             }}

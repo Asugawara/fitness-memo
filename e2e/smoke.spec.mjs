@@ -541,7 +541,7 @@ test('推移タブの指標セグメントでボリューム / セット数 / �
   //   変わらない（旧 Kind 方式では種目ごとに単位が変わっていた）。
   //   ★ 部位を選び直すのではなく種目を外す。既定が既に 胸/ベンチプレス なので、
   //     部位に「胸」を選んでも何も変わらず、このテストが何も検証しなくなる
-  await page.getByTestId('exercise-select').selectOption({ label: 'すべての種目' });
+  await page.getByTestId('exercise-select').selectOption({ label: '全種目の合計' });
   await expect(page.getByTestId('group-select')).toHaveValue(/.+/);
   await expect(best).toContainText('回');
 });
